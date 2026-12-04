@@ -362,8 +362,12 @@ export interface AmbientState {
   /** Live trample WEAR (0..WEAR_MAX), keyed by tile index: how hard pedestrians have beaten a
    *  desire path through a wild-green tile. Accumulates under foot traffic, decays when unused
    *  (the path regrows). Renderer-side, never hashed — the deterministic ecology is untouched;
-   *  the renderer browns the ground + litters trash by this value. */
+   *  the renderer browns the ground by this value. */
   wear: Map<number, number>;
+  /** Live LITTER (0..WEAR_MAX), keyed by tile index: the junk on a beaten path — laid by foot traffic and regrowing
+   *  with the wear, so it never exceeds it, but its own field so a garbage round can pick it up without erasing the
+   *  path (live/garbage.ts). The renderer draws the junk by this value. Saved with the city. */
+  litter: Map<number, number>;
   /** Live WATER POLLUTION (0..WATER_POLL_MAX), keyed by water tile index: runoff collected from
    *  the surrounding ground, growing heavily polluted over time. Renderer-side, never hashed. */
   waterPollution: Map<number, number>;
@@ -552,6 +556,7 @@ export function createAmbientState(rng?: Rng): AmbientState {
     serialNext: 1,
     buildingHealth: new Map(),
     wear: new Map(),
+    litter: new Map(),
     waterPollution: new Map(),
     waterTick: 0,
     groundPollution: new Map(),

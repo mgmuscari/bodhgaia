@@ -304,3 +304,75 @@ describe('the landfill gate', () => {
     expect(landfillGate(map, map.idx(60, 11), { x: 10, y: 5 }, { x: 4, y: 5 })).toBeNull();
   });
 });
+
+// Litter (Maddy 2026-10-21 follow-up: "the desire-path junk as garbage the trucks also collect"): the junk on beaten
+// paths is its own field, laid by foot traffic as the path is, so a truck can pick it up without erasing the path.
+// A round collects the litter near its stop. Never at a camp: the things beside the tents are people's belongings,
+// and clearing them would be a sweep.
+import { LITTER_REACH } from '../../src/live/garbage';
+import { stepAmbient as stepLive } from '../../src/live/step';
+describe('litter', () => {
+  it('is laid with the wear, where people walk', () => {
+    const map = new GameMap(20, 12);
+    map.floraVitality.fill(200);
+    const state = createAmbientState();
+    state.peds.push({ x: 2, y: 5, dir: 0, tx: 2, ty: 5, walkTo: { x: 14, y: 5 } });
+    const rng = createRng('litter');
+    for (let i = 0; i < 120; i++) stepLive(state, map, rng, 50);
+    expect(state.litter.size).toBeGreaterThan(1);
+    for (const [t, v] of state.litter) expect(v).toBeLessThanOrEqual(state.wear.get(t) ?? 0);
+  });
+
+  it('a new city starts with it where the ground starts worn', () => {
+    const map = new GameMap(16, 16);
+    for (let x = 4; x <= 8; x++) map.built[map.idx(x, 6)] = BuiltKind.RoadStreet;
+    for (let x = 4; x <= 8; x++) map.built[map.idx(x, 8)] = BuiltKind.RoadStreet;
+    const state = createAmbientState();
+    seedDecay(state, map);
+    expect(state.litter.get(map.idx(6, 7))).toBe(state.wear.get(map.idx(6, 7)));
+  });
+
+  function roundAt(litter: [number, number][], camp?: [number, number]) {
+    const map = new GameMap(80, 12);
+    const parcels = new ParcelStore();
+    for (let x = 0; x < 80; x++) placeTransport(map, x, 5, BuiltKind.RoadStreet);
+    placeParcel(map, parcels, { x: 3, y: 3, width: 2, height: 2, kind: BuiltKind.SanitationDepot });
+    placeParcel(map, parcels, { x: 20, y: 3, width: 1, height: 1, kind: BuiltKind.HouseSingle });
+    const state = createAmbientState();
+    for (const [x, y] of litter) {
+      state.wear.set(map.idx(x, y), 200);
+      state.litter.set(map.idx(x, y), 200);
+    }
+    if (camp) (state.camps ??= new Map()).set(map.idx(camp[0], camp[1]), 4);
+    return { map, state };
+  }
+  const collect = (t: ReturnType<typeof roundAt>) => {
+    let collected = false;
+    for (let k = 0; k < 20_000 && !collected; k++) {
+      stepGarbage(t.state, t.map);
+      collected = t.state.garbageTrucks?.some((g) => g.round && (g.job === 'haul' || g.job === 'back')) ?? false;
+    }
+    return collected;
+  };
+
+  it('a round picks up the litter near its stop, and leaves the path worn', () => {
+    const t = roundAt([[20, 6], [21, 7]]);
+    expect(collect(t)).toBe(true);
+    expect(t.state.litter.get(t.map.idx(20, 6)) ?? 0).toBe(0);
+    expect(t.state.litter.get(t.map.idx(21, 7)) ?? 0).toBe(0);
+    expect(t.state.wear.get(t.map.idx(20, 6))).toBe(200);
+  });
+
+  it('but not beyond its reach', () => {
+    const t = roundAt([[20 + LITTER_REACH + 3, 7]]);
+    expect(collect(t)).toBe(true);
+    expect(t.state.litter.get(t.map.idx(20 + LITTER_REACH + 3, 7))).toBe(200);
+  });
+
+  it('and never at a camp', () => {
+    const t = roundAt([[20, 6], [21, 6]], [21, 6]);
+    expect(collect(t)).toBe(true);
+    expect(t.state.litter.get(t.map.idx(20, 6)) ?? 0).toBe(0);
+    expect(t.state.litter.get(t.map.idx(21, 6))).toBe(200);
+  });
+});
