@@ -112,6 +112,7 @@ const PURE_UI_ALLOWLIST = [
   'src/ui/cctvContent.ts',
   'src/ui/fireworksContent.ts',
   'src/ui/sideshowContent.ts',
+  'src/ui/routeContent.ts',
   'src/ui/gameTime.ts',
   'src/ui/glRect.ts',
   'src/ui/tourContent.ts',
