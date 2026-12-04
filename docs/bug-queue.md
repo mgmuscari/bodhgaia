@@ -53,7 +53,7 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
   - ✅ Overlay ramps stretch over the values on the map (eco + civic), the key names the range ("· 19–30%").
   - ✅ Boosted buildings (pairings, maker↔industry — `engine/boosts.ts`) wear a cyan sparkle; inspect says why.
   - ✅ Building-status infoview (K): the map dimmed to the badged buildings, a key that draws each badge.
-  - Drift to settle: the pollution field's "maker reuses the works' scrap" (`live/fields/pollution.ts`
+  - ✅ (2026-12-03, branch `small-items`: the field reads engine/boosts.ts scrapReused) Drift to settle: the pollution field's "maker reuses the works' scrap" (`live/fields/pollution.ts`
     `makerReused`) is tile-to-tile ≤ MAKER_SUPPLY + 1, while repairs and the badge use footprint-to-footprint
     ≤ MAKER_SUPPLY (`engine/boosts.ts`). Move pollution onto `boostsOf`'s rule (re-pin the golden if it moves).
 - **Playtest batch 2 (Maddy 2026-10-13)** — features synthesized in `docs/design/interdependence.md`; bugs:

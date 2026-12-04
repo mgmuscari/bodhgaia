@@ -5,7 +5,8 @@
 
 import type { GameMap } from '../../engine/map';
 import type { Rng } from '../../engine/rng';
-import { BuiltKind, MAKER_SUPPLY, isRoadKind } from '../../engine/fabric';
+import { BuiltKind, isRoadKind } from '../../engine/fabric';
+import { footprintsOn, scrapReused } from '../../engine/boosts';
 import { ZoneType, zoneTypeOf } from '../../engine/zone';
 import { visitValue } from '../../citizens/plots';
 import { decayField, layField, sampleField } from '../../citizens/field';
@@ -151,29 +152,18 @@ export function aiCleaned(map: GameMap): ReadonlySet<number> {
   return tiles;
 }
 
-/** The industrial tiles a maker space within MAKER_SUPPLY takes scrap from (interdependence §3): their ground poison
- *  halves — turned into repairs. Cached by the map's epoch. */
+/** The industrial tiles a maker space takes scrap from (interdependence §3): their ground poison halves — turned into
+ *  repairs. The badge's rule (engine/boosts.ts scrapReused: footprint to footprint within MAKER_SUPPLY), so a works
+ *  poisons half as much exactly when it wears the badge. Cached by the map's epoch. */
 const MAKER_CACHE = new WeakMap<GameMap, { epoch: number; tiles: Set<number> }>();
 export function makerReused(map: GameMap): ReadonlySet<number> {
   const epoch = mapEpoch(map);
   const c = MAKER_CACHE.get(map);
   if (c && c.epoch === epoch) return c.tiles;
-  const makers: number[] = [];
-  for (let i = 0; i < map.built.length; i++) if (map.built[i] === BuiltKind.MakerSpace) makers.push(i);
   const tiles = new Set<number>();
+  const makers = footprintsOn(map, BuiltKind.MakerSpace).map((m) => m.foot);
   if (makers.length > 0) {
-    for (let i = 0; i < map.built.length; i++) {
-      if (zoneTypeOf(map.built[i]!) !== ZoneType.Industrial) continue;
-      const x = i % map.width;
-      const y = (i - x) / map.width;
-      for (const m of makers) {
-        const mx = m % map.width;
-        if (Math.max(Math.abs(mx - x), Math.abs((m - mx) / map.width - y)) <= MAKER_SUPPLY + 1) {
-          tiles.add(i);
-          break;
-        }
-      }
-    }
+    for (const w of footprintsOn(map, BuiltKind.Industrial)) if (scrapReused(w.foot, makers)) for (const t of w.tiles) tiles.add(t);
   }
   MAKER_CACHE.set(map, { epoch, tiles });
   return tiles;

@@ -74,3 +74,20 @@ describe('building boosts', () => {
     expect(canBoost(BuiltKind.HouseSingle)).toBe(false);
   });
 });
+
+// One rule (2026-10-14 drift, settled 2026-12-03): the pollution field's "the makers take its scrap" used to measure
+// tile to tile within MAKER_SUPPLY + 1, while the badge and the repairs measure footprint to footprint within
+// MAKER_SUPPLY — so a works could be shown unboosted yet poison half as much. The field now reads the badge's rule.
+import { makerReused } from '../../src/live/fields/pollution';
+describe('the pollution field agrees with the badge on reused scrap', () => {
+  for (const gapTiles of [MAKER_SUPPLY - 1, MAKER_SUPPLY, MAKER_SUPPLY + 1, MAKER_SUPPLY + 2]) {
+    it(`a works ${gapTiles} tiles from a maker space`, () => {
+      const { map, parcels, put } = world();
+      const works = put(4, 4, BuiltKind.Industrial);
+      put(4 + 1 + gapTiles, 4, BuiltKind.MakerSpace, 1, 1); // the works' right edge is x=5; gap counts from it
+      const badged = boostsOf(map, parcels, works).includes('A maker space takes its scrap: half the ground poison');
+      const reused = makerReused(map);
+      for (const [x, y] of [[4, 4], [5, 4], [4, 5], [5, 5]] as const) expect(reused.has(map.idx(x, y))).toBe(badged);
+    });
+  }
+});
