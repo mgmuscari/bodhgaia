@@ -237,7 +237,8 @@ export interface Van extends Mover {
   wait: number;
 }
 
-/** A garbage truck (live/garbage.ts): out from its depot to a pile on the street, loading it, back. */
+/** A garbage truck (live/garbage.ts): out from its depot to a pile on the street (or on its round to the homes in
+ *  reach), loading it, to the landfill, back. */
 export interface GarbageTruck extends Mover {
   job: 'out' | 'loading' | 'haul' | 'dumping' | 'back';
   /** The landfill it's hauling its load to (anchor tile). */
@@ -245,8 +246,10 @@ export interface GarbageTruck extends Mover {
   /** The road tile by its depot, to drive back to; the depot's anchor tile. */
   home: { x: number; y: number };
   depot: number;
-  /** The pile it's going for. */
+  /** The pile it's going for — or, on a round, the kerb by the homes it collects from. */
   pile: { x: number; y: number };
+  /** On a routine collection round (household garbage), not sent for an eviction's pile. */
+  round?: boolean;
   /** Substeps left loading. */
   wait: number;
 }

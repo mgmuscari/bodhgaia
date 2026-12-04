@@ -2,11 +2,15 @@
 // left on the street (an eviction's things, live/evictions.ts) stay until they're cleared. A sanitation depot keeps up
 // to TRUCKS_PER_DEPOT trucks on the road, each sent to the nearest pile within DEPOT_REACH no other truck has taken:
 // out, a moment loading (the pile is gone), back to the depot, gone. A pile beyond every depot's reach stays.
+// Routine rounds (Maddy 2026-10-21, "not seeing trucks at the dump"): every ROUND_EVERY each depot also sends one
+// truck to the homes of a street in its reach for their household garbage, hauled to the landfill like any load —
+// so the dump is busy and fills steadily. Only homes in reach are served (the depots sit in the greenlined districts).
 // Live layer: writes only its own state.
 
 import type { GameMap } from '../engine/map';
 import type { AmbientState, GarbageTruck } from './types';
-import { BuiltKind } from '../engine/fabric';
+import { BuiltKind, isRoadKind } from '../engine/fabric';
+import { ZoneType, zoneTypeOf } from '../engine/zone';
 import { roadPath } from './pathing';
 import { board, drive, roadNear } from './trucks';
 import { seconds } from './tuning';
@@ -38,6 +42,8 @@ export const DUMP = seconds(2);
 export const COMPOST_DIVERT = 0.15;
 export const MAKER_DIVERT = 0.1;
 export const DIVERT_MAX = 0.8;
+/** How often (substeps) each depot sends a truck on its round — every three game hours (a day is ~157 s). */
+export const ROUND_EVERY = seconds((157 / 24) * 3);
 /** How often (substeps) the depots look for work. */
 const DISPATCH_EVERY = seconds(1);
 
@@ -57,9 +63,9 @@ function depots(map: GameMap): number[] {
 
 /** Send trucks out, drive them, clear the piles they reach. Once a substep. */
 export function stepGarbage(state: AmbientState, map: GameMap): void {
-  if (!state.evictedPiles?.length && !state.garbageTrucks?.length) return; // nothing on the street, nobody out
   state.garbageTick = (state.garbageTick ?? 0) + 1;
   if (state.garbageTick % DISPATCH_EVERY === 0 && state.evictedPiles?.length) dispatch(state, map);
+  if (state.garbageTick % ROUND_EVERY === 0) sendRounds(state, map, state.garbageTick / ROUND_EVERY);
   const trucks = state.garbageTrucks;
   if (!trucks?.length) return;
   state.garbageTrucks = trucks.filter((k) => {
@@ -73,17 +79,17 @@ export function stepGarbage(state: AmbientState, map: GameMap): void {
     }
     if (k.job === 'loading') {
       if (--k.wait > 0) return true;
-      state.evictedPiles = (state.evictedPiles ?? []).filter((p) => p.x !== k.pile.x || p.y !== k.pile.y); // loaded up
+      if (!k.round) state.evictedPiles = (state.evictedPiles ?? []).filter((p) => p.x !== k.pile.x || p.y !== k.pile.y); // loaded up
       // to the landfill with the load (Maddy 2026-10-21), if the city has one it can reach; else straight home
       const fill = nearestLandfill(map, Math.round(k.x), Math.round(k.y));
-      const to = fill === null ? null : roadNear(map, fill % map.width, Math.floor(fill / map.width), 3, 3);
-      const there = to ? roadPath(map, Math.round(k.x), Math.round(k.y), to.x, to.y, state.traffic) : null;
-      if (fill !== null && there && board(k, there, map)) {
+      const here = { x: Math.round(k.x), y: Math.round(k.y) };
+      const gate = fill === null ? null : landfillGate(map, fill, here, k.home, state.traffic);
+      if (fill !== null && gate && board(k, gate.path, map)) {
         k.job = 'haul';
         k.landfill = fill;
         return true;
       }
-      if (fill !== null && to && Math.round(k.x) === to.x && Math.round(k.y) === to.y) {
+      if (fill !== null && gate && gate.at.x === here.x && gate.at.y === here.y) {
         dump(state, map, fill); // already at its gate
       }
       return homeward(k);
@@ -112,6 +118,37 @@ export function stepGarbage(state: AmbientState, map: GameMap): void {
     return true;
   }
 }
+
+/** Where a truck at `from` pulls up to dump at landfill `t` (its anchor), to go home to `home` after: the nearest road
+ *  tile by it with a route both in and home — the redlined frontage it sits on is often the freeway, and a truck that
+ *  stopped on a carriageway with no way off it vanished at the dump (caught live). Null if there's none. */
+export function landfillGate(
+  map: GameMap,
+  t: number,
+  from: { x: number; y: number },
+  home: { x: number; y: number },
+  traffic?: Parameters<typeof roadPath>[5],
+): { at: { x: number; y: number }; path: number[] } | null {
+  const ax = t % map.width;
+  const ay = (t - ax) / map.width;
+  const near: { x: number; y: number; d: number }[] = [];
+  for (let y = ay - 3; y < ay + 6; y++) {
+    for (let x = ax - 3; x < ax + 6; x++) {
+      if (!map.inBounds(x, y) || !isRoadKind(map.built[map.idx(x, y)]!)) continue;
+      const dx = x < ax ? ax - x : x > ax + 2 ? x - ax - 2 : 0;
+      const dy = y < ay ? ay - y : y > ay + 2 ? y - ay - 2 : 0;
+      near.push({ x, y, d: dx + dy });
+    }
+  }
+  near.sort((a, b) => a.d - b.d || map.idx(a.x, a.y) - map.idx(b.x, b.y));
+  for (const g of near.slice(0, GATE_TRIES)) {
+    const path = roadPath(map, from.x, from.y, g.x, g.y, traffic);
+    if (path && roadPath(map, g.x, g.y, home.x, home.y, traffic)) return { at: { x: g.x, y: g.y }, path };
+  }
+  return null;
+}
+/** Road tiles by a landfill a truck tries as its gate, nearest first. */
+const GATE_TRIES = 8;
 
 /** The landfill nearest (x, y) — its anchor tile (top-left) — or null if the city has none. */
 function nearestLandfill(map: GameMap, x: number, y: number): number | null {
@@ -192,5 +229,33 @@ function dispatch(state: AmbientState, map: GameMap): void {
       }
       trucks.push(k);
     }
+  }
+}
+
+/** Each depot with a truck to spare and none already on its round sends one to the homes of a street in its reach —
+ *  a different one each round (`n`), so its whole area is served in turn. */
+function sendRounds(state: AmbientState, map: GameMap, n: number): void {
+  const trucks = (state.garbageTrucks ??= []);
+  for (const d of depots(map)) {
+    const mine = trucks.filter((k) => k.depot === d);
+    if (mine.length >= TRUCKS_PER_DEPOT || mine.some((k) => k.round)) continue;
+    const dx = d % map.width;
+    const dy = (d - dx) / map.width;
+    const homes: number[] = [];
+    for (let y = Math.max(0, dy - DEPOT_REACH); y <= Math.min(map.height - 1, dy + DEPOT_REACH); y++) {
+      for (let x = Math.max(0, dx - DEPOT_REACH); x <= Math.min(map.width - 1, dx + DEPOT_REACH); x++) {
+        if (Math.abs(x - dx) + Math.abs(y - dy) > DEPOT_REACH) continue;
+        const t = map.idx(x, y);
+        if (zoneTypeOf(map.built[t]!) === ZoneType.Residential) homes.push(t);
+      }
+    }
+    if (!homes.length) continue;
+    const h = homes[(n * 7919 + d) % homes.length]!; // stride through the area round by round
+    const from = roadNear(map, dx, dy, 2, 2);
+    const to = roadNear(map, h % map.width, Math.floor(h / map.width), 1, 1);
+    if (!from || !to) continue;
+    const path = roadPath(map, from.x, from.y, to.x, to.y, state.traffic);
+    const k: GarbageTruck = { x: from.x, y: from.y, dir: 1, tx: from.x, ty: from.y, job: 'out', home: from, wait: 0, depot: d, pile: to, round: true };
+    if (path && board(k, path, map)) trucks.push(k);
   }
 }

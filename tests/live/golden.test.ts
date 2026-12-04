@@ -160,7 +160,9 @@ describe('live layer golden determinism', () => {
     // dropped: the old digest), one more field
     // 2026-10-21: the landfill holds the city's history, poisons the ground and water round it and drags land value —
     // a behaviour change
-    expect(first).toBe('cars=3 peds=181 cruisers=3 trains=5 flocks=11 #a15213aa');
+    // 2026-12-03: the depots run routine collection rounds — trucks on the road and loads at the landfill with no
+    // piles out: a behaviour change
+    expect(first).toBe('cars=3 peds=181 cruisers=3 trains=5 flocks=11 #549eed7a');
   });
 });
 
