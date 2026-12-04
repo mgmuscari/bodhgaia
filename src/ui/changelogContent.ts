@@ -10,6 +10,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '1.4.0',
+    notes: [
+      'The outer towns commute. People who can only get to work or the shops by car now drive there — before, every trip that needed a car was quietly called off. Expect a lot more traffic, and the jams that come with it.',
+      'Nobody sets off on foot or by bike for a place only a car can reach, and no car parks in a pocket of streets it could never drive back out of.',
+      'Follow anything: with Inspect, click a moving car, truck, walker, cyclist, train or streetcar and the camera rides along. A gold trail shows the way it still has to go. Drag the map or press Esc to stop.',
+      'Garbage rounds: every few hours each Sanitation Depot sends a truck to a street of homes in its reach, and hauls the load to the landfill — so the dump fills steadily. The trucks only serve the homes they reach.',
+      'The junk on worn footpaths is litter now, and a round picks it up near its stop — but never at a camp. The things by the tents belong to the people living there.',
+      'Sideshows: a precinct in reach sends cruisers to break them up, and arrests on the scene cost the neighbourhood’s trust. At night the spinning cars have their headlights on, and you’ll hear the tires.',
+      'A maker space that takes a works’ scrap halves its ground poison exactly where the badge says it does.',
+      'The news ticker counts a repeated headline instead of filling up with it.',
+    ],
+  },
+  {
     version: '1.3.0',
     notes: [
       'New city lets you choose Gentle, Standard or Hard — what building costs, how often disasters come, and how hard the century was on the city — and Sandbox: every practice open, money and effort that never run short.',
