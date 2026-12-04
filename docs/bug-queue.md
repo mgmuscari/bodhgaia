@@ -24,6 +24,17 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
   protests, uprisings — all emerging from conditions; festivities hang single-pixel prayer-flag strings.
 
 ### 1 — Live-game bugs (playtest loop, do first)
+- ✅ **The outer towns commute (2026-12-03, branch `satellite-ramps`)** — the open "exurbs need ramps" follow-up was not
+  ramps: `stopReachable` passed the kerb POSITION (fractional) to `roadPath`, so every trip needing a car was judged
+  unreachable (18–62% of homes with work in reach never went). Fixed, with: car-only stops driven (never walked or
+  cycled into a dead end); drives only within a two-way region (`carRegion` — a rampless pocket beside a freeway is a
+  one-way trap); respawns snap their drawing; repeated headlines counted. Measured: work-reach failures 175–355 → 17–98
+  per city; moving cars ~80 → ~420 at 5 ms a frame, queues but no gridlock.
+  - Open: the remaining failures are homes in rampless pockets beside freeways. A worldgen try at ramping freeway ends
+    (`satellite-ramps-endramp`) jammed the 48² fixture (the end ramp became the only U-turn) — parked, not merged.
+  - Open: 30–100% of homes have NO work (Industrial/Offices) within CITIZEN_TRIP_RADIUS (40) — e.g. seed
+    `bodhitropolis` has none at all. Measure and decide (Commercial as work? a wider radius for drivers?).
+  - Seen once: the WebGL context was lost with two GPU-heavy game tabs open at once; not reproduced with one tab.
 - **Unhoused as people (Maddy 2026-10-21)** — branch `unhoused-people`: ✅ fuller days, ✅ evictions you can see,
   ✅ meals against the cold and evictions against belonging (unhoused-residents.md). Living in cars: not chosen.
   ✅ Street garbage: eviction piles stay until a sanitation depot's trucks or the neighbours (Mutual Aid) clear them.
