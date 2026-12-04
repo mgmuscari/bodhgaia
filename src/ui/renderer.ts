@@ -44,6 +44,7 @@ import { gameSec } from './gameTime';
 import type { AmbientState, LiveEvent } from '../live/types';
 import { MARK_MS, reticle } from './cctvContent';
 import { fireworkSparks } from './fireworksContent';
+import { routeDots } from './routeContent';
 import { donutPoses, skidLevel } from './sideshowContent';
 import { dayNightBrightness, gameClock } from './lighting';
 import { OVERLAY_DIM } from './overlayLegend';
@@ -311,6 +312,8 @@ export class Renderer {
   private cssWidth = 0;
   private cssHeight = 0;
   private preview: readonly PreviewTile[] | null = null;
+  /** The route of the mover being followed (app/follow.ts), drawn as a marching trail (routeContent.ts). */
+  private route: { from: { x: number; y: number }; tiles: readonly number[] } | null = null;
   private overlay: OverlaySource | null = null;
   // A LIVE field overlay drawn per-frame in drawSprites (fresh every frame, unlike the cached-base
   // `overlay`). 'police' tints ambient.policeViolence — the Police Violence map. null = off.
@@ -497,6 +500,11 @@ export class Renderer {
     return this.baseTexVersion;
   }
 
+
+  /** Set (or clear) the followed mover's route (app/follow.ts). */
+  setRoute(route: { from: { x: number; y: number }; tiles: readonly number[] } | null): void {
+    this.route = route;
+  }
 
   /** Set (or clear) the hover/drag preview tiles drawn as translucent tints. */
   setPreview(tiles: readonly PreviewTile[] | null): void {
@@ -1781,6 +1789,21 @@ export class Renderer {
             const img = this.sprites.get(`@sprite/fire/${f}`);
             if (img) this.drawArt(ctx, img, b.x + dx + 0.5, b.y + dy + 0.4, camera);
           }
+        }
+      }
+    }
+
+    // The followed mover's route (routeContent.ts): a gold trail of single art pixels, each with an ink pixel under
+    // it so it reads on any ground; after the lighting pass so it reads at night too.
+    if (this.route) {
+      const ap = camera.tileSize / BASE_TILE;
+      const pw = Math.ceil(ap);
+      for (const [colour, off] of [[C.ink, ap], [C.gold, 0]] as const) {
+        ctx.fillStyle = `rgb(${colour[0]}, ${colour[1]}, ${colour[2]})`;
+        for (const d of routeDots(this.route.from, this.route.tiles, world.map.width, performance.now())) {
+          const { sx, sy } = camera.worldToScreen(d.x / BASE_TILE, d.y / BASE_TILE);
+          if (sx < -ap || sy < -ap || sx > w || sy > h) continue;
+          ctx.fillRect(Math.round(sx), Math.round(sy + off), pw, pw);
         }
       }
     }

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Camera } from '../../src/ui/camera';
 import { createAmbientState, type GarbageTruck } from '../../src/live/types';
 import { createFollow } from '../../src/app/follow';
+import { GameMap } from '../../src/engine/map';
 
 function setup() {
   const camera = new Camera({ mapWidth: 128, mapHeight: 128, viewportWidth: 640, viewportHeight: 480, zoom: 2 });
@@ -11,9 +12,11 @@ function setup() {
   const k: GarbageTruck = { x: 60, y: 60, dir: 1, tx: 60, ty: 60, job: 'haul', home: { x: 0, y: 0 }, wait: 0, depot: 0, pile: { x: 0, y: 0 }, round: true };
   state.garbageTrucks = [k];
   const status: (string | null)[] = [];
-  const follow = createFollow({ camera, state: () => state, on: () => true, setStatus: (s) => status.push(s) });
+  const routes: ({ tiles: readonly number[] } | null)[] = [];
+  const map = new GameMap(128, 128);
+  const follow = createFollow({ camera, state: () => state, map: () => map, on: () => true, setStatus: (s) => status.push(s), setRoute: (r) => routes.push(r) });
   const centre = () => ({ x: camera.x + camera.viewportWidth / camera.tileSize / 2, y: camera.y + camera.viewportHeight / camera.tileSize / 2 });
-  return { camera, state, k, follow, status, centre };
+  return { camera, state, k, follow, status, centre, routes, map };
 }
 
 describe('the follow camera', () => {
@@ -83,5 +86,18 @@ describe('the follow camera', () => {
     t.k.job = 'dumping';
     t.follow.frame();
     expect(t.status.at(-1)).toMatch(/dumping/);
+  });
+});
+
+describe('the route on the map while following', () => {
+  it('is shown while following, the way still ahead, and cleared when it stops', () => {
+    const t = setup();
+    t.k.path = [t.map.idx(60, 60), t.map.idx(61, 60), t.map.idx(62, 60), t.map.idx(63, 60)];
+    t.k.leg = 2;
+    t.follow.pick(60, 60);
+    t.follow.frame();
+    expect(t.routes.at(-1)?.tiles).toEqual([t.map.idx(61, 60), t.map.idx(62, 60), t.map.idx(63, 60)]);
+    t.follow.stop();
+    expect(t.routes.at(-1)).toBeNull();
   });
 });

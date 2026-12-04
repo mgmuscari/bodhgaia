@@ -6,15 +6,19 @@
 import type { Camera } from '../ui/camera';
 import type { AmbientState } from '../live/types';
 import type { GarbageTruck } from '../live/types';
-import { followLabel, followPoint, pickMover, stillOut, type Followed } from '../live/follow';
+import type { GameMap } from '../engine/map';
+import { followLabel, followPoint, followRoute, pickMover, stillOut, type Followed } from '../live/follow';
 import { ambientAlpha } from '../live/poses';
 
 export interface FollowDeps {
   camera: Camera;
   state(): AmbientState;
+  map(): GameMap;
   /** Life is on (nothing moves otherwise). */
   on(): boolean;
   setStatus(text: string | null): void;
+  /** The route to draw from the followed mover (ui/routeContent.ts) — null when nothing is followed. */
+  setRoute(route: { from: { x: number; y: number }; tiles: readonly number[] } | null): void;
 }
 
 export interface FollowCamera {
@@ -38,6 +42,7 @@ export function createFollow(d: FollowDeps): FollowCamera {
     d.setStatus(s);
   };
   const reset = (): void => {
+    if (f) d.setRoute(null);
     f = null;
     set = null;
     said = null;
@@ -71,6 +76,7 @@ export function createFollow(d: FollowDeps): FollowCamera {
       const p = followPoint(f, ambientAlpha(d.state()));
       camera.centerOn(p.x, p.y);
       set = { x: camera.x, y: camera.y, zoom: camera.zoom };
+      d.setRoute({ from: p, tiles: followRoute(d.map(), f) }); // the way it still has to go
       say(followLabel(f) + HINT);
     },
     stop,
