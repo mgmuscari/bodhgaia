@@ -464,7 +464,10 @@ export function seedDecay(state: AmbientState, map: GameMap, historyPct = 100): 
       // Trampled urban ground: hemmed-in empty land is already a beaten path.
       if (k === BuiltKind.None && map.water[map.idx(x, y)] === 0) {
         const urban = urbanNeighbours(map, x, y);
-        if (urban >= 2) state.wear.set(map.idx(x, y), Math.min(WEAR_MAX, urban * 26));
+        if (urban >= 2) {
+          state.wear.set(map.idx(x, y), Math.min(WEAR_MAX, urban * 26));
+          state.litter.set(map.idx(x, y), Math.min(WEAR_MAX, urban * 26)); // and littered
+        }
         continue;
       }
       // Precomputed home wellbeing: a century in this environment, summed from the plots a

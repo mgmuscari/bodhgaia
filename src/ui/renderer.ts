@@ -131,13 +131,14 @@ function murkAt(map: GameMap, poll: ReadonlyMap<number, number>, x: number, y: n
 function washLevel(v: number): number {
   return v >= 170 ? 3 : v >= 90 ? 2 : v > 0 ? 1 : 0;
 }
-const GARBAGE_WEAR = 150; // wear at/above which a worn empty tile shows discarded junk
+const GARBAGE_WEAR = 150; // litter at/above which a worn empty tile shows discarded junk
 
-/** What a tile bakes into the base: its desire-path wear's beaten earth (three depths) and junk; and the tents of
- *  the people camped there (live/camps.ts) — tents are people, never wear (Maddy 2026-10-08). */
-function wearMarks(wear: number, people: number): { level: number; nJunk: number; nTents: number } {
+/** What a tile bakes into the base: its desire-path wear's beaten earth (three depths), the junk of its litter (a
+ *  garbage round picks it up — live/garbage.ts); and the tents of the people camped there (live/camps.ts) — tents
+ *  are people, never wear (Maddy 2026-10-08), and their things stay beside them. */
+function wearMarks(wear: number, litter: number, people: number): { level: number; nJunk: number; nTents: number } {
   const nTents = tentsAt(people);
-  const worn = wear >= GARBAGE_WEAR ? (wear >= (GARBAGE_WEAR + ENCAMPMENT_WEAR) / 2 ? 2 : 1) : 0;
+  const worn = litter >= GARBAGE_WEAR ? (litter >= (GARBAGE_WEAR + ENCAMPMENT_WEAR) / 2 ? 2 : 1) : 0;
   return {
     level: wear >= 200 ? 3 : wear >= 120 ? 2 : wear >= 50 ? 1 : 0,
     nJunk: nTents > 0 ? Math.max(1, worn) : worn,
@@ -146,11 +147,11 @@ function wearMarks(wear: number, people: number): { level: number; nJunk: number
 }
 
 /** A signature of exactly what wearMarks draws on a tile (0 = nothing), with or without the encampment layer. */
-function wearSig(wear: number, people: number, encampments: boolean, skids = 0): number {
-  return wearSigBase(wear, people, encampments) | (skidLevel(skids) << 7); // + a sideshow's tire marks
+function wearSig(wear: number, litter: number, people: number, encampments: boolean, skids = 0): number {
+  return wearSigBase(wear, litter, people, encampments) | (skidLevel(skids) << 7); // + a sideshow's tire marks
 }
-function wearSigBase(wear: number, people: number, encampments: boolean): number {
-  const m = wearMarks(wear, people);
+function wearSigBase(wear: number, litter: number, people: number, encampments: boolean): number {
+  const m = wearMarks(wear, litter, people);
   if (!encampments || (m.nJunk === 0 && m.nTents === 0)) return m.level;
   return m.level | (m.nJunk << 2) | (m.nTents << 4) | 64;
 }
@@ -889,19 +890,20 @@ export class Renderer {
       const encampments = encampmentsShown(camera.zoom, skinTents.length > 0);
       for (const tile of markTiles(ambient)) {
         const wear = ambient.wear.get(tile) ?? 0;
+        const litter = ambient.litter?.get(tile) ?? 0;
         const people = ambient.camps?.get(tile) ?? 0;
         const wx = tile % mapW2;
         const wy = (tile - wx) / mapW2;
         if (near && (wx < near.x0 || wx > near.x1 || wy < near.y0 || wy > near.y1)) continue;
         if (!this.wearShown(camera, wx, wy)) continue;
         if (full) {
-          const sig = wearSig(wear, people, encampments, ambient.skids?.get(tile) ?? 0);
+          const sig = wearSig(wear, litter, people, encampments, ambient.skids?.get(tile) ?? 0);
           if (sig !== 0) this.bakedMarks.set(tile, sig);
         }
         const tileHash = Math.imul(((wx * 73856093) ^ (wy * 19349663)) >>> 0, 0x9e3779b1) >>> 0;
         {
           // beaten earth in three depths (no translucent wash over the pixel art)
-          const { level, nJunk, nTents } = wearMarks(wear, people);
+          const { level, nJunk, nTents } = wearMarks(wear, litter, people);
           const o = camera.tileOrigin(wx, wy);
           const img = level > 0 ? this.sprites.get(`@wear/${level}`) : undefined;
           if (img) this.drawTile(ctx, img, o.dx, o.dy, ts, ts);
@@ -961,7 +963,7 @@ export class Renderer {
     for (const tile of markTiles(ambient)) {
       const wx = tile % map.width;
       if (!this.wearShown(camera, wx, (tile - wx) / map.width)) continue;
-      const sig = wearSig(ambient.wear.get(tile) ?? 0, ambient.camps?.get(tile) ?? 0, encampments, ambient.skids?.get(tile) ?? 0);
+      const sig = wearSig(ambient.wear.get(tile) ?? 0, ambient.litter?.get(tile) ?? 0, ambient.camps?.get(tile) ?? 0, encampments, ambient.skids?.get(tile) ?? 0);
       if (sig !== 0) marks.set(tile, sig);
       if (sig !== (this.bakedMarks.get(tile) ?? 0)) dirty.add(tile);
     }

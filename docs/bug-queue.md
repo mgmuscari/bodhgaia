@@ -27,7 +27,8 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
 - **Unhoused as people (Maddy 2026-10-21)** — branch `unhoused-people`: ✅ fuller days, ✅ evictions you can see,
   ✅ meals against the cold and evictions against belonging (unhoused-residents.md). Living in cars: not chosen.
   ✅ Street garbage: eviction piles stay until a sanitation depot's trucks or the neighbours (Mutual Aid) clear them.
-  - Follow-up idea: the desire-path junk (wear) as garbage the trucks also collect.
+  - ✅ (2026-12-03, `small-items`) The desire-path junk is litter, its own field: laid and weathered with the wear, picked
+    up by a round within 4 tiles of its stop — never at a camp (people's belongings; that would be a sweep).
   - ✅ Routine collection rounds (Maddy 2026-10-21, "not seeing trucks at the dump"; branch `garbage-rounds`): every
     three game hours each depot sends a truck to a street of homes in its reach and hauls it to the landfill. Also
     fixed: a truck that dumped from the freeway beside the landfill had no way home and vanished.

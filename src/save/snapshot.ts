@@ -40,7 +40,7 @@ const LAYERS = [
 type LayerName = (typeof LAYERS)[number];
 
 /** The live layer's STOCKS (Maps keyed by tile) — everything else in the live layer is derived or transient. */
-export const LIVE_MAPS = ['occupancy', 'occExpect', 'wear', 'roadDecay', 'waterPollution', 'groundPollution', 'pollution', 'buildingHealth', 'learning', 'skids', 'landfill'] as const;
+export const LIVE_MAPS = ['occupancy', 'occExpect', 'wear', 'roadDecay', 'waterPollution', 'groundPollution', 'pollution', 'buildingHealth', 'learning', 'skids', 'landfill', 'litter'] as const;
 type LiveMapName = (typeof LIVE_MAPS)[number];
 
 export interface SaveV1 {
@@ -266,6 +266,7 @@ export function captureLive(live: AmbientState): SaveV1['live'] {
  *  economy's rent-displacement count, which was shown on top of them). `mapWidth` keys occupancy (y·width + x). */
 export function restoreLive(live: AmbientState, saved: SaveV1['live'], mapWidth: number, legacyDisplaced = 0): void {
   for (const name of LIVE_MAPS) live[name] = new Map(saved.maps[name] ?? []);
+  if (!saved.maps.litter) live.litter = new Map(live.wear); // a city saved before litter: its paths keep their junk
   live.occPasses = saved.occPasses;
   live.freshHomes = new Set(saved.freshHomes ?? []);
   live.camps = new Map(saved.camps ?? []);
