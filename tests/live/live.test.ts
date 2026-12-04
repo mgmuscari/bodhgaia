@@ -3179,6 +3179,45 @@ describe('stopReachable (Maddy: NE region spawns + immediately despawns traveler
     const state = createAmbientState();
     expect(stopReachable(state, m, 9, 6, { x: 5, y: 5 })).toBe(true); // walkable along the road
   });
+  // Measured 2026-12-03 (the open "exurbs can't commute" follow-up): the drive half passed the curb spot's kerb
+  // POSITION (fractional, e.g. 23.25, 5.9) to roadPath, which wants a tile — so it found no route, and every trip that
+  // needed a car was judged unreachable. 18–62% of homes with a workplace in reach never went to work; the exurbs,
+  // too far to walk, never commuted at all.
+  it('an island linked only by a freeway bridge: no walk, but the drive gets there', () => {
+    const m = islandWorld();
+    for (let x = 11; x <= 19; x++) m.built[m.idx(x, 6)] = BuiltKind.RoadHighway; // the bridge (cars only)
+    const state = createAmbientState();
+    expect(walkPath(m, 23, 5, 5, 5)).toBeNull(); // no walking a freeway
+    expect(stopReachable(state, m, 23, 5, { x: 5, y: 5 })).toBe(true); // the drive
+  });
+
+  // Seen once drives were reachable (2026-12-03): the mode was chosen by distance alone, so a stop within cycling
+  // range but reachable only by car (across a freeway) got a cyclist or a walker, who stopped short and was sent home
+  // (54 cyclists, 12 walkers a minute in the glide fixture). A car-only stop is driven, or not gone to.
+  it('heading home from where only a car reaches, a carless citizen drives — not a walk into a dead end', async () => {
+    const { headHome } = await import('../../src/live/agents');
+    const m = islandWorld();
+    for (let x = 11; x <= 19; x++) m.built[m.idx(x, 6)] = BuiltKind.RoadHighway;
+    m.built[m.idx(23, 5)] = BuiltKind.HouseSingle; // home on the island
+    const state = createAmbientState();
+    const p: Ped = { x: 6, y: 6, dir: 0, tx: 6, ty: 6, homeTile: m.idx(23, 5), itinerary: [StopCategory.Work], itinStep: 1 };
+    headHome(state, p, m);
+    expect(p.phase).toBe('to-vehicle'); // to a car, then home
+  });
+
+  it('a stop reachable only by car is driven, never walked or cycled', async () => {
+    const { advanceItinerary } = await import('../../src/live/agents');
+    const m = islandWorld();
+    for (let x = 11; x <= 19; x++) m.built[m.idx(x, 6)] = BuiltKind.RoadHighway; // the bridge (cars only)
+    m.built[m.idx(9, 5)] = BuiltKind.Offices; // work on the mainland, 15 tiles off — cycling range
+    m.built[m.idx(23, 5)] = BuiltKind.HouseSingle; // home on the island
+    const state = createAmbientState();
+    const p: Ped = { x: 23, y: 6, dir: 0, tx: 23, ty: 6, homeTile: m.idx(23, 5), itinerary: [StopCategory.Work], itinStep: -1 };
+    const going = advanceItinerary(state, p, m);
+    if (going) {
+      expect(p.phase === 'to-building' && p.walkTo !== undefined && p.carId === undefined).toBe(false); // not on foot or by bike
+    }
+  });
 });
 
 describe('parking seek: nearby lot -> side-street curb -> farther lot (Maddy: full-lot pile + reroute)', () => {

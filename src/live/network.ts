@@ -781,3 +781,90 @@ export function closedTiles(map: GameMap, walk: boolean): ReadonlySet<number> | 
   if (c.all.size === 0) return c.cars;
   return new Set([...c.all, ...c.cars]);
 }
+
+// --- Two-way driving regions ----------------------------------------------------------------------------------------
+// (2026-12-03) A freeway's outer lane may exit sideways onto any street beside it but is joined only from behind or at
+// a ramp, so a pocket of streets beside a freeway with no ramp of its own can be driven INTO but not out of. A drive is
+// possible only between tiles each reachable from the other: the strongly connected components of the car graph —
+// the same directed edges roadPath searches (networkMasks().drive). Cached by the map's epoch.
+
+const regionCache = new WeakMap<GameMap, { epoch: number; region: Int32Array }>();
+
+/** Each tile's two-way driving region (−1: no car goes there). Two tiles share a region iff a car can drive from
+ *  each to the other. */
+export function carRegion(map: GameMap): Int32Array {
+  const epoch = mapEpoch(map);
+  const c = regionCache.get(map);
+  if (c && c.epoch === epoch) return c.region;
+  const { drive } = networkMasks(map);
+  const W = map.width;
+  const n = map.width * map.height;
+  const next = (i: number, d: number): number => {
+    const x = i % W;
+    const nx = x + DIR_DX[d]!;
+    const ny = (i - x) / W + DIR_DY[d]!;
+    return nx < 0 || ny < 0 || nx >= W || ny >= map.height ? -1 : ny * W + nx;
+  };
+  // the nodes: every tile a car edge leaves or enters
+  const node = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const e = drive[i]!;
+    if (e === 0) continue;
+    node[i] = 1;
+    for (let d = 0; d < 4; d++) if (e & (1 << d)) { const j = next(i, d); if (j >= 0) node[j] = 1; }
+  }
+  // Kosaraju, iterative: finish order on the forward graph, then sweep the reverse graph in reverse finish order
+  const order: number[] = [];
+  const seen = new Uint8Array(n);
+  const stackNode: number[] = [];
+  const stackDir: number[] = [];
+  for (let s = 0; s < n; s++) {
+    if (!node[s] || seen[s]) continue;
+    seen[s] = 1;
+    stackNode.push(s);
+    stackDir.push(0);
+    while (stackNode.length > 0) {
+      const top = stackNode.length - 1;
+      const i = stackNode[top]!;
+      const d = stackDir[top]!;
+      if (d === 4) {
+        order.push(i);
+        stackNode.pop();
+        stackDir.pop();
+        continue;
+      }
+      stackDir[top] = d + 1;
+      if (!(drive[i]! & (1 << d))) continue;
+      const j = next(i, d);
+      if (j < 0 || seen[j]) continue;
+      seen[j] = 1;
+      stackNode.push(j);
+      stackDir.push(0);
+    }
+  }
+  const region = new Int32Array(n).fill(-1);
+  let id = 0;
+  const work: number[] = [];
+  for (let k = order.length - 1; k >= 0; k--) {
+    const s = order[k]!;
+    if (region[s] !== -1) continue;
+    region[s] = id;
+    work.push(s);
+    while (work.length > 0) {
+      const i = work.pop()!;
+      // reverse edges: neighbours j with an edge j → i
+      for (let d = 0; d < 4; d++) {
+        const j = next(i, d);
+        if (j < 0 || region[j] !== -1 || !node[j]) continue;
+        const back = (d + 2) & 3; // the direction from j to i
+        if (drive[j]! & (1 << back)) {
+          region[j] = id;
+          work.push(j);
+        }
+      }
+    }
+    id++;
+  }
+  regionCache.set(map, { epoch, region });
+  return region;
+}

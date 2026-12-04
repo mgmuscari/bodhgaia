@@ -22,9 +22,24 @@ export function arrestBatch(held: readonly Spot[], fresh: readonly Spot[], sampl
   return sample % ARREST_NEWS_EVERY === 0 ? [[], all] : [all, []];
 }
 
-/** The feed with new headlines appended, oldest dropped past FEED_MAX. */
+/** A headline and its count on the ticker ("… ×3"). */
+const COUNTED = /^(.*) ×(\d+)$/;
+
+/** The feed with new headlines appended, oldest dropped past FEED_MAX. A headline already on it is counted there
+ *  ("… ×2") and moves to the newest slot — the same one every frame (seen 2026-12-03: drivers leaving their cars in
+ *  a jam, one after another) no longer fills the ticker. */
 export function feedWith(feed: readonly string[], items: readonly string[]): string[] {
-  const next = [...feed, ...items];
+  const next = [...feed];
+  for (const item of items) {
+    const at = next.findIndex((h) => (COUNTED.exec(h)?.[1] ?? h) === item);
+    if (at < 0) {
+      next.push(item);
+      continue;
+    }
+    const n = Number(COUNTED.exec(next[at]!)?.[2] ?? 1) + 1;
+    next.splice(at, 1);
+    next.push(`${item} ×${n}`);
+  }
   return next.length > FEED_MAX ? next.slice(next.length - FEED_MAX) : next;
 }
 

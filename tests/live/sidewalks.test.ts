@@ -9,6 +9,7 @@ import { createAmbientState } from '../../src/live/types';
 import { stepAmbient } from '../../src/live/step';
 import { pedCost, walkPath } from '../../src/live/pathing';
 import { respawnAtHome } from '../../src/live/agents';
+import type { Ped } from '../../src/live/types';
 import { TRAFFIC_MAX } from '../../src/live/tuning';
 
 const rngFor = (seed: string) => createRng(seed).fork('ambient');
@@ -79,6 +80,19 @@ describe('a home is entered and left by its street door, not its back yard', () 
     const p = { x: 0, y: 6, dir: 0, tx: 0, ty: 6, homeTile: map.idx(5, 5) };
     expect(respawnAtHome(state, p, map)).toBe(true);
     expect([p.x, p.y]).toEqual([5, 6]);
+  });
+
+  // A respawn is a jump, not a walk: the drawing goes with it, never sliding the substep between (seen 2026-12-03,
+  // once drives were reachable and more trips failed home: a one-frame streak across the map).
+  it('a respawn snaps the drawing to the door — no streak from where they were', () => {
+    const map = new GameMap(12, 10);
+    lay(map, BuiltKind.RoadStreet, 0, 6, 11, 6);
+    map.built[map.idx(5, 5)] = BuiltKind.HouseSingle;
+    const state = createAmbientState();
+    const p: Ped = { x: 0, y: 6, dir: 3, tx: 0, ty: 6, homeTile: map.idx(5, 5), snap: { x: 0, y: 6, dir: 3, tx: 0, ty: 6 } };
+    expect(respawnAtHome(state, p, map)).toBe(true);
+    expect([p.snap?.x, p.snap?.y]).toEqual([5, 6]);
+    expect(p.ease).toBeUndefined();
   });
 
   it('a multi-tile home: the door is any street tile beside the footprint', () => {
