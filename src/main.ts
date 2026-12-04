@@ -73,11 +73,13 @@ import { installNoBrowserZoom } from './app/noBrowserZoom';
 import { CHANGELOG, compareVersions, whatsNew } from './ui/changelogContent';
 import { mountNotice, mountWhatsNew } from './ui/whatsNewPanel';
 import { launchesBetween } from './ui/fireworksContent';
+import { screechesBetween } from './ui/sideshowContent';
 import { PHONE_TIPS, PHONE_TIPS_VERSION, phoneTipsDue } from './ui/controlsContent';
 import { GAME_VERSION } from './ui/creditsContent';
 import { travelModes } from './live/stats';
 import { createHealthController } from './app/health';
 import { foodHour } from './live/food';
+import { createFollow } from './app/follow';
 import { learningLift, learningNear, stepLearning } from './live/school';
 
 
@@ -289,7 +291,9 @@ export function main(save: SaveV1 | null = null): void {
       },
     },
     techPanel: () => mounted.tech,
+    // a click on a moving vehicle or person follows it (app/follow.ts); anywhere else, the tile's readout
     inspect: (info, tx, ty) =>
+      follow.pick(tx, ty) ??
       inspectReadout(info, tx, ty, world, live.state, power.grid().poweredAnchors, power.grid().storage, health.at(world.map.idx(tx, ty))?.health),
     siteLaid: (site) => economy.startBuild(site), // a commons work rises as the commons pays for it
     placed: () => {
@@ -309,6 +313,10 @@ export function main(save: SaveV1 | null = null): void {
     },
   });
   const toolbar = tools.toolbar;
+  const follow = createFollow({ camera, state: () => live.state, map: () => world.map, on: () => live.on, setStatus: (t) => toolbar.setStatus(t), setRoute: (r) => renderer.setRoute(r), moved: markDirty });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && follow.active()) follow.stop();
+  });
 
   // The top bar, then the windows (DOM order is stacking order); Saves mounts with its wiring below.
   const pulseDock = mountPulseDock(document.body, { onClick: () => panels.toggle('budget') });
@@ -788,6 +796,7 @@ export function main(save: SaveV1 | null = null): void {
       lessons.frame(now);
       if (!night?.active() && !tutorial?.active()) weather.frame(now);
       demo?.frame(now);
+      follow.frame(); // the camera stays on what Inspect picked
       flood.frame(now);
       community.frame(now);
       // fireworks over a festival on screen: one soft pop per burst (fireworksContent launchesBetween)
@@ -796,6 +805,13 @@ export function main(save: SaveV1 | null = null): void {
         const cx = g.site.x + g.site.w / 2 - camera.x;
         const cy = g.site.y + g.site.h / 2 - camera.y;
         if (cx >= 0 && cy >= 0 && cx * camera.tileSize <= camera.viewportWidth && cy * camera.tileSize <= camera.viewportHeight) sound.sfx.play('firework');
+      }
+      // a sideshow on screen: a tire screech every few seconds (sideshowContent screechesBetween)
+      for (const g of live.state.gatherings ?? []) {
+        if (g.kind !== 'sideshow' || g.leaving || screechesBetween(g.id, lastFireworkAt, now) === 0) continue;
+        const cx = g.site.x + g.site.w / 2 - camera.x;
+        const cy = g.site.y + g.site.h / 2 - camera.y;
+        if (cx >= 0 && cy >= 0 && cx * camera.tileSize <= camera.viewportWidth && cy * camera.tileSize <= camera.viewportHeight) sound.sfx.play('screech');
       }
       lastFireworkAt = now;
       fire.frame(now);

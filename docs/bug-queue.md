@@ -38,18 +38,22 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
 - **Unhoused as people (Maddy 2026-10-21)** — branch `unhoused-people`: ✅ fuller days, ✅ evictions you can see,
   ✅ meals against the cold and evictions against belonging (unhoused-residents.md). Living in cars: not chosen.
   ✅ Street garbage: eviction piles stay until a sanitation depot's trucks or the neighbours (Mutual Aid) clear them.
-  - Follow-up idea: the desire-path junk (wear) as garbage the trucks also collect.
+  - ✅ (2026-12-03, `small-items`) The desire-path junk is litter, its own field: laid and weathered with the wear, picked
+    up by a round within 4 tiles of its stop — never at a camp (people's belongings; that would be a sweep).
   - ✅ Routine collection rounds (Maddy 2026-10-21, "not seeing trucks at the dump"; branch `garbage-rounds`): every
     three game hours each depot sends a truck to a street of homes in its reach and hauls it to the landfill. Also
     fixed: a truck that dumped from the freeway beside the landfill had no way home and vanished.
+  - ✅ Click to follow (Maddy 2026-12-03, "struggling to find/follow a garbage truck"; branch `follow-movers`): Inspect
+    on a moving vehicle, person, train or streetcar follows it, with a gold trail marching along the route still
+    ahead (a train's: the track to the next junction); drag or Esc stops.
 - ✅ **Feature release 1.3.0** (2026-10-21): festivity, sandbox + difficulty, unhoused as people, garbage + landfill.
 - **Sandbox + difficulty (Maddy 2026-10-21)** — branch `sandbox-difficulty`: ✅ Gentle / Standard / Hard and Sandbox at
   New city (interdependence §10).
 - **Festivity (Maddy 2026-10-21)** — branch `festivity`: ✅ car sideshows at stressed neighbourhoods' crossings by
   night (bigger box → likelier, more cars; tire marks that fade); ✅ festival fireworks after dark.
   - ✅ Police at sideshows (2026-10-22, branch `sideshow-police`): cruisers come from a precinct in reach, break it up, arrest; trust falls.
-  - Follow-ups to consider:
-    a screech on the effects bus; headlights on the spinning cars at night.
+  - ✅ (2026-12-03, `small-items`) A tire screech on the effects bus every few seconds while one's on screen; headlights
+    on the spinning cars at night, cast like any car's, sweeping round the crowd.
 - **Mobile + zoom-to-event (Maddy 2026-10-21)** — branch `mobile-and-zoom`:
   - ✅ Zoom to event: the centring was exact (measured live); a wide event is now framed whole, the spot is marked
     with a blinking CCTV reticle, and the feed steps aside.
@@ -64,7 +68,7 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
   - ✅ Overlay ramps stretch over the values on the map (eco + civic), the key names the range ("· 19–30%").
   - ✅ Boosted buildings (pairings, maker↔industry — `engine/boosts.ts`) wear a cyan sparkle; inspect says why.
   - ✅ Building-status infoview (K): the map dimmed to the badged buildings, a key that draws each badge.
-  - Drift to settle: the pollution field's "maker reuses the works' scrap" (`live/fields/pollution.ts`
+  - ✅ (2026-12-03, branch `small-items`: the field reads engine/boosts.ts scrapReused) Drift to settle: the pollution field's "maker reuses the works' scrap" (`live/fields/pollution.ts`
     `makerReused`) is tile-to-tile ≤ MAKER_SUPPLY + 1, while repairs and the badge use footprint-to-footprint
     ≤ MAKER_SUPPLY (`engine/boosts.ts`). Move pollution onto `boostsOf`'s rule (re-pin the golden if it moves).
 - **Playtest batch 2 (Maddy 2026-10-13)** — features synthesized in `docs/design/interdependence.md`; bugs:

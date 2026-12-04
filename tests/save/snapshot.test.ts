@@ -11,7 +11,7 @@ import { CivicState } from '../../src/civic/state';
 import { createEconomy } from '../../src/economy/model';
 import { DEFAULT_LEVERS, practiceProject } from '../../src/economy/run';
 import { createAmbientState } from '../../src/live/types';
-import { encodeBytes, decodeBytes, captureGame, restoreWorld, restoreTech, restoreCivic, restoreLive, parseSave, SAVE_VERSION, type GameParts } from '../../src/save/snapshot';
+import { encodeBytes, decodeBytes, captureGame, restoreWorld, restoreTech, restoreCivic, restoreLive, captureLive, parseSave, SAVE_VERSION, type GameParts } from '../../src/save/snapshot';
 
 // Save/load (Maddy 2026-10-02): the game's STOCKS serialize; everything derived (land value, coverage,
 // traffic, the partition, households, the agents) is recomputed from them on load.
@@ -224,5 +224,26 @@ describe('the piles on the street are saved (Maddy 2026-10-21: they stay until c
     const live2 = createAmbientState();
     restoreLive(live2, { ...save.live, piles: undefined }, p.world.map.width);
     expect(live2.evictedPiles ?? []).toEqual([]);
+  });
+});
+
+// Litter (2026-12-03) is saved with the city; a city saved before it keeps its paths' junk (litter from the wear).
+describe('litter in a save', () => {
+  it('round-trips', () => {
+    const a = createAmbientState();
+    a.wear.set(7, 200);
+    a.litter.set(7, 120);
+    const b = createAmbientState();
+    restoreLive(b, JSON.parse(JSON.stringify(captureLive(a))), 16);
+    expect(b.litter.get(7)).toBe(120);
+  });
+  it('a save from before litter takes it from the wear', () => {
+    const a = createAmbientState();
+    a.wear.set(7, 200);
+    const saved = JSON.parse(JSON.stringify(captureLive(a)));
+    delete saved.maps.litter;
+    const b = createAmbientState();
+    restoreLive(b, saved, 16);
+    expect(b.litter.get(7)).toBe(200);
   });
 });

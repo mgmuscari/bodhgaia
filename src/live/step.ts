@@ -150,6 +150,7 @@ function substep(state: AmbientState, map: GameMap, rng: Rng): void {
     if (isWearable(map, tx, ty)) {
       const i = map.idx(tx, ty);
       const capped = layField(state.wear, i, WEAR_RATE, WEAR_MAX);
+      layField(state.litter, i, WEAR_RATE, WEAR_MAX); // what people drop along it (a truck's round picks it up)
       // A walking citizen crossing a heavily-worn (degraded, littered) path brings home less — the
       // beaten path is convenient but bleak.
       if (p.phase !== undefined && p.carId === undefined && capped >= WORN_DEGRADE_MIN) {
@@ -162,6 +163,7 @@ function substep(state: AmbientState, map: GameMap, rng: Rng): void {
     }
   }
   decayField(state.wear, WEAR_DECAY);
+  decayField(state.litter, WEAR_DECAY); // weathers away with the path
   decayField(state.skids, SKID_DECAY); // a sideshow's tire marks fade slowly
 
   // 5b. Live traffic eases back where no car is passing — so the agent-driven field tracks CURRENT

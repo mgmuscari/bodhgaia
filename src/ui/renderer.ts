@@ -44,7 +44,8 @@ import { gameSec } from './gameTime';
 import type { AmbientState, LiveEvent } from '../live/types';
 import { MARK_MS, reticle } from './cctvContent';
 import { fireworkSparks } from './fireworksContent';
-import { donutPoses, skidLevel } from './sideshowContent';
+import { routeDots } from './routeContent';
+import { donutPoses, headingVec, skidLevel, type DonutPose } from './sideshowContent';
 import { dayNightBrightness, gameClock } from './lighting';
 import { OVERLAY_DIM } from './overlayLegend';
 
@@ -131,13 +132,14 @@ function murkAt(map: GameMap, poll: ReadonlyMap<number, number>, x: number, y: n
 function washLevel(v: number): number {
   return v >= 170 ? 3 : v >= 90 ? 2 : v > 0 ? 1 : 0;
 }
-const GARBAGE_WEAR = 150; // wear at/above which a worn empty tile shows discarded junk
+const GARBAGE_WEAR = 150; // litter at/above which a worn empty tile shows discarded junk
 
-/** What a tile bakes into the base: its desire-path wear's beaten earth (three depths) and junk; and the tents of
- *  the people camped there (live/camps.ts) — tents are people, never wear (Maddy 2026-10-08). */
-function wearMarks(wear: number, people: number): { level: number; nJunk: number; nTents: number } {
+/** What a tile bakes into the base: its desire-path wear's beaten earth (three depths), the junk of its litter (a
+ *  garbage round picks it up — live/garbage.ts); and the tents of the people camped there (live/camps.ts) — tents
+ *  are people, never wear (Maddy 2026-10-08), and their things stay beside them. */
+function wearMarks(wear: number, litter: number, people: number): { level: number; nJunk: number; nTents: number } {
   const nTents = tentsAt(people);
-  const worn = wear >= GARBAGE_WEAR ? (wear >= (GARBAGE_WEAR + ENCAMPMENT_WEAR) / 2 ? 2 : 1) : 0;
+  const worn = litter >= GARBAGE_WEAR ? (litter >= (GARBAGE_WEAR + ENCAMPMENT_WEAR) / 2 ? 2 : 1) : 0;
   return {
     level: wear >= 200 ? 3 : wear >= 120 ? 2 : wear >= 50 ? 1 : 0,
     nJunk: nTents > 0 ? Math.max(1, worn) : worn,
@@ -146,11 +148,11 @@ function wearMarks(wear: number, people: number): { level: number; nJunk: number
 }
 
 /** A signature of exactly what wearMarks draws on a tile (0 = nothing), with or without the encampment layer. */
-function wearSig(wear: number, people: number, encampments: boolean, skids = 0): number {
-  return wearSigBase(wear, people, encampments) | (skidLevel(skids) << 7); // + a sideshow's tire marks
+function wearSig(wear: number, litter: number, people: number, encampments: boolean, skids = 0): number {
+  return wearSigBase(wear, litter, people, encampments) | (skidLevel(skids) << 7); // + a sideshow's tire marks
 }
-function wearSigBase(wear: number, people: number, encampments: boolean): number {
-  const m = wearMarks(wear, people);
+function wearSigBase(wear: number, litter: number, people: number, encampments: boolean): number {
+  const m = wearMarks(wear, litter, people);
   if (!encampments || (m.nJunk === 0 && m.nTents === 0)) return m.level;
   return m.level | (m.nJunk << 2) | (m.nTents << 4) | 64;
 }
@@ -311,6 +313,8 @@ export class Renderer {
   private cssWidth = 0;
   private cssHeight = 0;
   private preview: readonly PreviewTile[] | null = null;
+  /** The route of the mover being followed (app/follow.ts), drawn as a marching trail (routeContent.ts). */
+  private route: { from: { x: number; y: number }; tiles: readonly number[] } | null = null;
   private overlay: OverlaySource | null = null;
   // A LIVE field overlay drawn per-frame in drawSprites (fresh every frame, unlike the cached-base
   // `overlay`). 'police' tints ambient.policeViolence — the Police Violence map. null = off.
@@ -497,6 +501,11 @@ export class Renderer {
     return this.baseTexVersion;
   }
 
+
+  /** Set (or clear) the followed mover's route (app/follow.ts). */
+  setRoute(route: { from: { x: number; y: number }; tiles: readonly number[] } | null): void {
+    this.route = route;
+  }
 
   /** Set (or clear) the hover/drag preview tiles drawn as translucent tints. */
   setPreview(tiles: readonly PreviewTile[] | null): void {
@@ -889,19 +898,20 @@ export class Renderer {
       const encampments = encampmentsShown(camera.zoom, skinTents.length > 0);
       for (const tile of markTiles(ambient)) {
         const wear = ambient.wear.get(tile) ?? 0;
+        const litter = ambient.litter?.get(tile) ?? 0;
         const people = ambient.camps?.get(tile) ?? 0;
         const wx = tile % mapW2;
         const wy = (tile - wx) / mapW2;
         if (near && (wx < near.x0 || wx > near.x1 || wy < near.y0 || wy > near.y1)) continue;
         if (!this.wearShown(camera, wx, wy)) continue;
         if (full) {
-          const sig = wearSig(wear, people, encampments, ambient.skids?.get(tile) ?? 0);
+          const sig = wearSig(wear, litter, people, encampments, ambient.skids?.get(tile) ?? 0);
           if (sig !== 0) this.bakedMarks.set(tile, sig);
         }
         const tileHash = Math.imul(((wx * 73856093) ^ (wy * 19349663)) >>> 0, 0x9e3779b1) >>> 0;
         {
           // beaten earth in three depths (no translucent wash over the pixel art)
-          const { level, nJunk, nTents } = wearMarks(wear, people);
+          const { level, nJunk, nTents } = wearMarks(wear, litter, people);
           const o = camera.tileOrigin(wx, wy);
           const img = level > 0 ? this.sprites.get(`@wear/${level}`) : undefined;
           if (img) this.drawTile(ctx, img, o.dx, o.dy, ts, ts);
@@ -961,7 +971,7 @@ export class Renderer {
     for (const tile of markTiles(ambient)) {
       const wx = tile % map.width;
       if (!this.wearShown(camera, wx, (tile - wx) / map.width)) continue;
-      const sig = wearSig(ambient.wear.get(tile) ?? 0, ambient.camps?.get(tile) ?? 0, encampments, ambient.skids?.get(tile) ?? 0);
+      const sig = wearSig(ambient.wear.get(tile) ?? 0, ambient.litter?.get(tile) ?? 0, ambient.camps?.get(tile) ?? 0, encampments, ambient.skids?.get(tile) ?? 0);
       if (sig !== 0) marks.set(tile, sig);
       if (sig !== (this.bakedMarks.get(tile) ?? 0)) dirty.add(tile);
     }
@@ -1333,11 +1343,16 @@ export class Renderer {
     }
 
     // A sideshow (Maddy 2026-10-21): its cars spinning donuts in the crossing, the watchers milling round it.
+    // At night their headlights sweep round the crowd: each car is a body that casts its beam like any car's.
+    const donuts: DonutPose[] = [];
     for (const g of ambient.gatherings ?? []) {
       if (g.kind !== 'sideshow' || g.leaving) continue;
       for (const c of donutPoses(g.site, g.cars ?? 1, g.id, performance.now())) {
         const img = this.sprites.get(`@sprite/car/${c.tint}/${c.dir8}`);
         if (img) this.drawArt(ctx, img, c.x, c.y, camera);
+        const h = headingVec(c.dir8);
+        addBody(c.x, c.y, h.hx, h.hy, CAR_LENGTH, CAR_WIDTH, night, img);
+        donuts.push(c);
       }
     }
 
@@ -1785,6 +1800,21 @@ export class Renderer {
       }
     }
 
+    // The followed mover's route (routeContent.ts): a gold trail of single art pixels, each with an ink pixel under
+    // it so it reads on any ground; after the lighting pass so it reads at night too.
+    if (this.route) {
+      const ap = camera.tileSize / BASE_TILE;
+      const pw = Math.ceil(ap);
+      for (const [colour, off] of [[C.ink, ap], [C.gold, 0]] as const) {
+        ctx.fillStyle = `rgb(${colour[0]}, ${colour[1]}, ${colour[2]})`;
+        for (const d of routeDots(this.route.from, this.route.tiles, world.map.width, performance.now())) {
+          const { sx, sy } = camera.worldToScreen(d.x / BASE_TILE, d.y / BASE_TILE);
+          if (sx < -ap || sy < -ap || sx > w || sy > h) continue;
+          ctx.fillRect(Math.round(sx), Math.round(sy + off), pw, pw);
+        }
+      }
+    }
+
     // Fireworks over a festival's park after dark (fireworksContent.ts): one art pixel per spark, after the lighting
     // pass like the flames, so they glow on the night.
     ctx.save();
@@ -1830,6 +1860,10 @@ export class Renderer {
       for (const { pose } of trucks) {
         const img = this.sprites.get(`@sprite/car-light/${heading8(pose.hx, pose.hy)}`);
         if (img) this.drawArt(ctx, img, pose.x, pose.y, camera);
+      }
+      for (const c of donuts) {
+        const img = this.sprites.get(`@sprite/car-light/${c.dir8}`); // a sideshow's spinning cars, lights on
+        if (img) this.drawArt(ctx, img, c.x, c.y, camera);
       }
       ctx.restore();
     }
