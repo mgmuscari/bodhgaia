@@ -19,6 +19,8 @@ export interface FollowDeps {
   setStatus(text: string | null): void;
   /** The route to draw from the followed mover (ui/routeContent.ts) — null when nothing is followed. */
   setRoute(route: { from: { x: number; y: number }; tiles: readonly number[] } | null): void;
+  /** The follow moved the camera: the map must be redrawn, as after a pan (the view's markDirty). */
+  moved(): void;
 }
 
 export interface FollowCamera {
@@ -74,7 +76,10 @@ export function createFollow(d: FollowDeps): FollowCamera {
         return;
       }
       const p = followPoint(f, ambientAlpha(d.state()));
+      const bx = camera.x;
+      const by = camera.y;
       camera.centerOn(p.x, p.y);
+      if (camera.x !== bx || camera.y !== by) d.moved(); // the map moves with it, not just the sprites (caught in play)
       set = { x: camera.x, y: camera.y, zoom: camera.zoom };
       d.setRoute({ from: p, tiles: followRoute(d.map(), f) }); // the way it still has to go
       say(followLabel(f) + HINT);

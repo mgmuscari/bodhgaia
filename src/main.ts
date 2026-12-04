@@ -312,7 +312,7 @@ export function main(save: SaveV1 | null = null): void {
     },
   });
   const toolbar = tools.toolbar;
-  const follow = createFollow({ camera, state: () => live.state, map: () => world.map, on: () => live.on, setStatus: (t) => toolbar.setStatus(t), setRoute: (r) => renderer.setRoute(r) });
+  const follow = createFollow({ camera, state: () => live.state, map: () => world.map, on: () => live.on, setStatus: (t) => toolbar.setStatus(t), setRoute: (r) => renderer.setRoute(r), moved: markDirty });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && follow.active()) follow.stop();
   });
