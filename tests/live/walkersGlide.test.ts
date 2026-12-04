@@ -28,7 +28,7 @@ import { seedDecay } from '../../src/live/fields/pollution';
 const LEAP = 0.25;
 const SEED = 'r';
 const SIZE = 48;
-function probe(): { jumps: number; worstSide: number; worstAlong: number; fastest: number; report: string } {
+function probe(): { jumps: number; respawns: number; worstSide: number; worstAlong: number; fastest: number; report: string } {
   const world = runPipeline({ seed: SEED, width: SIZE, height: SIZE }, [
     terrainStage(),
     mosesCenturyStage(),
@@ -77,6 +77,7 @@ function probe(): { jumps: number; worstSide: number; worstAlong: number; fastes
   const details: string[] = [];
   let fastCase = '';
   const hits = new Map<string, number>();
+  let respawns = 0;
   let jumps = 0, samples = 0, worst = 0, worstSide = 0, worstAlong = 0, fastest = 0;
   for (let s = 0; s < 1200; s++) {
     stepAmbient(state, world.map, ambientRng, SUBSTEP_MS); // one substep a sample
@@ -87,6 +88,13 @@ function probe(): { jumps: number; worstSide: number; worstAlong: number; fastes
       if (p.ease) { last.delete(p); continue; }
       const pose = pedPose(p, onRoad, 1);
       const prev = last.get(p);
+      // a respawn: the walker ITSELF jumped home (a failed trip, agents.ts respawnAtHome) — a real jump, its drawing
+      // snapped with it; counted on its own (respawns), not as the drawing leaping beyond the walk
+      if (prev && Math.abs(p.x - prev.px) + Math.abs(p.y - prev.py) > 1.5) {
+        respawns++;
+        last.set(p, { x: pose.x, y: pose.y, px: p.x, py: p.y, mode: p.mode ?? 0, path: p.path, st: `respawned` });
+        continue;
+      }
       if (prev) {
         samples++;
         // a warp is the drawing leaping where the walker didn't: the drawn move less the walker's own move, split
@@ -121,12 +129,13 @@ function probe(): { jumps: number; worstSide: number; worstAlong: number; fastes
     }
   }
   const top = [...hits].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k}×${n}`).join('  ');
-  return { jumps, worstSide, worstAlong, fastest, report: fastCase + '\n' + details.join('\n') + '\n' + `leaps>${LEAP}: ${jumps} of ${samples} steps, worst ${worst.toFixed(2)} tiles; tiles (x,y kind): ${top}` };
+  return { jumps, respawns, worstSide, worstAlong, fastest, report: fastCase + '\n' + details.join('\n') + '\n' + `leaps>${LEAP}: ${jumps} of ${samples} steps, worst ${worst.toFixed(2)} tiles; tiles (x,y kind): ${top}; respawns ${respawns}` };
 }
 describe('walkers glide (Maddy 2026-10-08: residents warped across the avenue at her (106, 37))', () => {
   it('over a minute of the live city, no walker’s drawing leaps sideways beyond where they walked (gliding across a tile is fine)', () => {
     const r = probe();
-    expect(r.jumps, r.report).toBeLessThanOrEqual(5); // sideways leaps (a respawn at home is a real one)
+    expect(r.jumps, r.report).toBeLessThanOrEqual(5); // sideways leaps of the drawing beyond the walk
+    expect(r.respawns, r.report).toBeLessThanOrEqual(5); // failed trips sent home (2026-12-03: counted on their own)
     expect(r.worstAlong, r.report).toBeLessThan(0.35); // a fast rider rounding a kerb corner may hitch a little
   });
 

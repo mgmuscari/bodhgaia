@@ -165,6 +165,9 @@ export function headHome(state: AmbientState, p: Ped, map: GameMap): void {
     startRide(p, ride, { x: hx, y: hy }, 'to-home');
     return;
   }
+  // no walking home from here (across a freeway, over a bridge — a stop only a car reached): drive (seen 2026-12-03:
+  // they set off on foot, stopped short, and were sent home)
+  if (!car && !walkPath(map, cx, cy, hx, hy, state.wear, state.traffic, state.pollution) && setDriveLeg(state, p, map, { x: hx, y: hy }, 'to-home')) return;
   p.phase = 'to-home';
   p.walkTo = { x: hx, y: hy };
   p.building = undefined; // stops banked on arrival; the home leg carries nothing extra
@@ -234,17 +237,25 @@ export function lotBboxDist2(lot: ParkingLotInfo, x: number, y: number): number 
  * The plot's own door is a walkable neighbour by construction, so reachability to the plot tile
  * suffices. Cheap: walkPath/roadPath that FAIL only explore the isolated component (small).
  */
-export function stopReachable(
+export function stopReach(
   state: AmbientState,
   map: GameMap,
   cx: number,
   cy: number,
   plot: { x: number; y: number },
-): boolean {
-  if (walkPath(map, cx, cy, plot.x, plot.y, state.wear, state.traffic, state.pollution)) return true;
-  const from = findCurbSpot(state, map, cx, cy); // a road near the citizen to drive from
+): 'walk' | 'drive' | null {
+  if (walkPath(map, cx, cy, plot.x, plot.y, state.wear, state.traffic, state.pollution)) return 'walk';
+  const curb = findCurbSpot(state, map, cx, cy); // a road near the citizen to drive from
+  // its TILE (the spot is a kerb position, fractional; roadPath wants a tile — passing it raw found no route, so
+  // every trip that needed a car was judged unreachable: measured 2026-12-03, the exurbs never commuted)
+  const from = curb ? { x: Math.round(curb.x - 0.5), y: Math.round(curb.y - 0.5) } : null;
   const to = findParkingNear(state, map, plot.x, plot.y); // a parking spot near the plot
-  return !!(from && to && roadPath(map, from.x, from.y, to.x, to.y, state.traffic));
+  return from && to && roadPath(map, from.x, from.y, to.x, to.y, state.traffic) ? 'drive' : null;
+}
+
+/** How a stop is reachable: on foot (so by bike too), only by car, or not at all (stopReach). */
+export function stopReachable(state: AmbientState, map: GameMap, cx: number, cy: number, plot: { x: number; y: number }): boolean {
+  return stopReach(state, map, cx, cy, plot) !== null;
 }
 
 /** Advance a citizen to the NEXT reachable stop on its daily round: from its current position,
@@ -259,10 +270,15 @@ export function advanceItinerary(state: AmbientState, p: Ped, map: GameMap): boo
   for (let step = (p.itinStep ?? 0) + 1; step < itin.length; step++) {
     const tripHash = Math.imul(p.homeTile ?? 0, 31) + step * 7919 + (state.serialNext ?? 0);
     const plot = nearestOfCategory(map, cx, cy, itin[step]!, state.landValue, Math.imul(tripHash, 0x9e3779b1) >>> 0); // spread over the nearest few
-    if (plot && stopReachable(state, map, cx, cy, plot)) {
+    const reach = plot ? stopReach(state, map, cx, cy, plot) : null;
+    if (plot && reach) {
       const jam = p.carId !== undefined ? 0 : Math.max(jamNear(map, state.traffic, cx, cy), jamNear(map, state.traffic, plot.x, plot.y));
       const pr = state.practices;
       let chosen = p.carId !== undefined ? TravelMode.Drive : tripMode(state, map, cx, cy, plot, jam);
+      // a stop only a car reaches (across a freeway, over a bridge) is driven — never walked or cycled into a dead end
+      // (seen 2026-12-03: by distance alone, cyclists set off for it, stopped short and were sent home)
+      if (reach === 'drive' && (chosen === TravelMode.Walk || chosen === TravelMode.Bike)) chosen = TravelMode.Drive;
+      if (reach === 'drive' && chosen === TravelMode.Drive && p.carId === undefined && p.homeTile !== undefined && !homeDrives(map, p.homeTile, tripHash)) continue; // no car to take
       // a commune owns no cars; a parklet took this block's parking — those trips go on foot
       if (chosen === TravelMode.Drive && p.carId === undefined && p.homeTile !== undefined && !homeDrives(map, p.homeTile, tripHash)) chosen = TravelMode.Walk;
       // a drive into gridlock may simply not happen — the errand is forgone or folded into another
@@ -285,6 +301,7 @@ export function advanceItinerary(state: AmbientState, p: Ped, map: GameMap): boo
       // DRIVE: walk to the owned car, drive it to a parking spot, then walk to the plot. If no car
       // can be had (land-locked), fall through and walk the leg.
       if (mode === TravelMode.Drive && setDriveLeg(state, p, map, plot, 'to-building')) return true;
+      if (reach === 'drive' && !isTransit(mode)) continue; // no car could be had, and there's no walking there
       p.building = { x: plot.x, y: plot.y };
       p.roadSteps = undefined; // a fresh leg — its tolls accrue anew
       p.wornSteps = undefined;
@@ -874,6 +891,10 @@ export function respawnAtHome(state: AmbientState, p: Ped, map: GameMap): boolea
   p.y = sy;
   p.tx = sx;
   p.ty = sy;
+  // a jump, not a walk: the drawing goes with it rather than sliding the substep between (a one-frame streak)
+  p.snap = { x: sx, y: sy, dir: p.dir, tx: sx, ty: sy };
+  p.prevDir = undefined;
+  p.ease = undefined;
   p.walkTo = undefined;
   p.phase = undefined;
   p.building = undefined;

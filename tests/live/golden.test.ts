@@ -162,7 +162,9 @@ describe('live layer golden determinism', () => {
     // a behaviour change
     // 2026-12-03: the depots run routine collection rounds — trucks on the road and loads at the landfill with no
     // piles out: a behaviour change
-    expect(first).toBe('cars=3 peds=181 cruisers=3 trains=5 flocks=11 #549eed7a');
+    // 2026-12-03: a trip that needs a car is reachable (stopReachable passed the kerb position, not its tile, so every
+    // drive was judged unreachable) — and is driven, never walked or cycled into a dead end: far more cars (3 → 42)
+    expect(first).toBe('cars=41 peds=186 cruisers=4 trains=5 flocks=11 #feb71ba8');
   });
 });
 
