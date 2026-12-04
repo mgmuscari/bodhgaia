@@ -205,6 +205,7 @@ export interface MosesState {
   railPeak: number; // era-1 rail tile count (for the era-3 chronicle)
   preEra5Alive: number; // set by era 5 before abandonment
   satellites: Array<{ x: number; y: number }>; // founded exurb/suburb crossroads (eraSatellites)
+  corridors: Corridor[]; // the era-3 freeways carved (their ends are ramped once the last streets are laid)
 }
 
 /** A fresh MosesState: not yet founded, all fields zeroed. */
@@ -222,6 +223,7 @@ export function createMosesState(): MosesState {
     railPeak: 0,
     preEra5Alive: 0,
     satellites: [],
+    corridors: [],
   };
 }
 
@@ -1038,27 +1040,34 @@ function carveCorridor(map: GameMap, store: ParcelStore, c: Corridor): [number, 
  * folded into the hash via the built layer.
  */
 export function placeCorridorRamps(map: GameMap, c: Corridor, p: MosesParams): void {
-  const offsets = [0, -1, 1];
-  const tileOf = (s: number, off: number): [number, number] =>
-    c.axis === 'row' ? [s, c.index + off] : [c.index + off, s];
-  // A ramp connects to a SURFACE road (street/avenue), never to another freeway — so at a
-  // freeway×freeway interchange (where the perpendicular freeway flanks the band) no ramp is
-  // dropped: that's already a free crossing, and a ramp there is the "ramp in the freeway cross".
-  const surfaceRoad = (s: number, off: number): boolean => {
-    const [x, y] = tileOf(s, off);
+  for (let s = c.lo + p.era3RampSpacing; s <= c.hi - 1; s += p.era3RampSpacing) rampCorridorSection(map, c, s);
+}
+
+/** Ramp a freeway corridor's two ENDS where a street flanks them (found 2026-12-03: a freeway running off the map
+ *  spilled its lane onto the street beside its end with no ramp back across the band — a one-way exit into a dead
+ *  pocket, where cars parked and couldn't leave). Run after the last street is laid (eraOrganicGrowth), since the
+ *  streets at a corridor's ends mostly come after era 3. */
+export function rampCorridorEnds(map: GameMap, c: Corridor): void {
+  rampCorridorSection(map, c, c.lo);
+  if (c.hi > c.lo) rampCorridorSection(map, c, c.hi);
+}
+
+/** Turn the band's cross-section at `s` into ramps (at-grade, drivable every way) — only where the surface grid
+ *  flanks the band: a ramp connects to a SURFACE road (street/avenue), never to another freeway, so at a
+ *  freeway×freeway interchange (where the perpendicular freeway flanks the band) no ramp is dropped: that's already
+ *  a free crossing, and a ramp there is the "ramp in the freeway cross". */
+function rampCorridorSection(map: GameMap, c: Corridor, s: number): void {
+  const tileOf = (off: number): [number, number] => (c.axis === 'row' ? [s, c.index + off] : [c.index + off, s]);
+  const surfaceRoad = (off: number): boolean => {
+    const [x, y] = tileOf(off);
     if (!map.inBounds(x, y)) return false;
     const k = map.built[map.idx(x, y)]!;
     return k === BuiltKind.RoadStreet || k === BuiltKind.RoadAvenue;
   };
-  for (let s = c.lo + p.era3RampSpacing; s <= c.hi - 1; s += p.era3RampSpacing) {
-    // Only ramp where the surface grid flanks the band — a ramp must connect to a street/avenue.
-    if (!surfaceRoad(s, -2) && !surfaceRoad(s, 2)) continue;
-    for (const off of offsets) {
-      const [x, y] = tileOf(s, off);
-      if (map.inBounds(x, y) && map.built[map.idx(x, y)] === BuiltKind.RoadHighway) {
-        map.built[map.idx(x, y)] = BuiltKind.RoadRamp;
-      }
-    }
+  if (!surfaceRoad(-2) && !surfaceRoad(2)) return;
+  for (const off of [0, -1, 1]) {
+    const [x, y] = tileOf(off);
+    if (map.inBounds(x, y) && map.built[map.idx(x, y)] === BuiltKind.RoadHighway) map.built[map.idx(x, y)] = BuiltKind.RoadRamp;
   }
 }
 
@@ -1212,7 +1221,11 @@ export function era3Highways(world: WorldState, rng: Rng, p: MosesParams, state:
   // Limited-access ramps: drop on/off + crossing ramps through each corridor so the street grid
   // stays connected across the freeway (the rest stays limited-access).
   placeCorridorRamps(map, first, p);
-  if (bestPerp && bestPerp.sum * 2 >= first.sum) placeCorridorRamps(map, bestPerp, p);
+  state.corridors.push(first);
+  if (bestPerp && bestPerp.sum * 2 >= first.sum) {
+    placeCorridorRamps(map, bestPerp, p);
+    state.corridors.push(bestPerp);
+  }
 
   // The streetcar massacre: rip out all remaining rail.
   railRemoved += demolishAllRail(map);
@@ -2155,6 +2168,8 @@ export function mosesCenturyStage(params: Partial<MosesParams> = {}): WorldgenSt
       // only OUTWARD into the fringe. It joins the world as its own chronicle term (the report's
       // store<->chronicle identity accounts for it) and leaves era-5's abandonment gradient intact.
       eraOrganicGrowth(world, rng.fork('organic'), p, state);
+      // The freeways' ends, now the last streets are laid: ramped where a street meets them, both ways.
+      for (const c of state.corridors) rampCorridorEnds(world.map, c);
       // Plot parking (docs/design/multitile-parking.md): every big workplace and civic plot gets a lot at its door,
       // before the yards and ruins take the street fronts. Its own chronicle term.
       eraPlotParking(world);

@@ -1,3 +1,4 @@
+import { roadPath as roadPathFor } from '../../src/live/pathing';
 import { describe, it, expect } from 'vitest';
 import { runPipeline, type WorldgenStage, type WorldState } from '../../src/worldgen/pipeline';
 import { GameMap, Water } from '../../src/engine/map';
@@ -27,6 +28,7 @@ import {
   placeParkingField,
   promoteDenseStreets,
   placeCorridorRamps,
+  rampCorridorEnds,
   rampConnectorCrossings,
   layBridgeToRoad,
   otherMassEntries,
@@ -1419,6 +1421,25 @@ describe('placeCorridorRamps — ramps connect to the surface grid, not at the f
     expect(map.built[map.idx(10, 5)]).toBe(BuiltKind.RoadHighway);
     expect(map.built[map.idx(11, 6)]).toBe(BuiltKind.RoadHighway);
     expect(map.built[map.idx(12, 7)]).toBe(BuiltKind.RoadHighway);
+  });
+});
+
+// Found 2026-12-03 (once drives were reachable, cars parked where they couldn't leave): a freeway that runs off the
+// map's edge spilled its westbound lane onto the street beside its end, with no ramp back across the band — a one-way
+// exit into a dead pocket. The corridor's two ends get a ramp too, where a street flanks them.
+describe('rampCorridorEnds — the ends of a freeway are ramped too', () => {
+  it('a street beside the freeway where it meets the map edge joins it both ways', () => {
+    const map = new GameMap(24, 12);
+    for (let x = 0; x < 24; x++) for (const y of [5, 6, 7]) map.built[map.idx(x, y)] = BuiltKind.RoadHighway;
+    for (let y = 0; y <= 4; y++) map.built[map.idx(0, y)] = BuiltKind.RoadStreet; // a street down the edge, ending at the band
+    const c: Corridor = { axis: 'row', index: 6, lo: 0, hi: 23, sum: 0, gradeMean: 0, parcels: 0 };
+    placeCorridorRamps(map, c, { ...DEFAULT_MOSES_PARAMS, era3RampSpacing: 8 });
+    expect(map.built[map.idx(0, 6)]).toBe(BuiltKind.RoadHighway); // the spaced ramps skip the ends
+    rampCorridorEnds(map, c); // the late pass, once the streets are laid
+    for (const y of [5, 6, 7]) expect(map.built[map.idx(0, y)]).toBe(BuiltKind.RoadRamp);
+    // the street can be left again (out along the eastbound lane), and reached from the westbound one
+    expect(roadPathFor(map, 0, 2, 20, 7)).not.toBeNull();
+    expect(roadPathFor(map, 20, 5, 0, 2)).not.toBeNull();
   });
 });
 
