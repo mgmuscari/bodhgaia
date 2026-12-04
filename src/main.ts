@@ -78,6 +78,7 @@ import { GAME_VERSION } from './ui/creditsContent';
 import { travelModes } from './live/stats';
 import { createHealthController } from './app/health';
 import { foodHour } from './live/food';
+import { createFollow } from './app/follow';
 import { learningLift, learningNear, stepLearning } from './live/school';
 
 
@@ -289,7 +290,9 @@ export function main(save: SaveV1 | null = null): void {
       },
     },
     techPanel: () => mounted.tech,
+    // a click on a moving vehicle or person follows it (app/follow.ts); anywhere else, the tile's readout
     inspect: (info, tx, ty) =>
+      follow.pick(tx, ty) ??
       inspectReadout(info, tx, ty, world, live.state, power.grid().poweredAnchors, power.grid().storage, health.at(world.map.idx(tx, ty))?.health),
     siteLaid: (site) => economy.startBuild(site), // a commons work rises as the commons pays for it
     placed: () => {
@@ -309,6 +312,10 @@ export function main(save: SaveV1 | null = null): void {
     },
   });
   const toolbar = tools.toolbar;
+  const follow = createFollow({ camera, state: () => live.state, on: () => live.on, setStatus: (t) => toolbar.setStatus(t) });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && follow.active()) follow.stop();
+  });
 
   // The top bar, then the windows (DOM order is stacking order); Saves mounts with its wiring below.
   const pulseDock = mountPulseDock(document.body, { onClick: () => panels.toggle('budget') });
@@ -788,6 +795,7 @@ export function main(save: SaveV1 | null = null): void {
       lessons.frame(now);
       if (!night?.active() && !tutorial?.active()) weather.frame(now);
       demo?.frame(now);
+      follow.frame(); // the camera stays on what Inspect picked
       flood.frame(now);
       community.frame(now);
       // fireworks over a festival on screen: one soft pop per burst (fireworksContent launchesBetween)
