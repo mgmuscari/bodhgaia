@@ -41,3 +41,16 @@ describe('arrests are gathered, not reported one by one', () => {
     expect(held).toEqual([]);
   });
 });
+
+// Seen 2026-12-03, once the outer towns commuted and the roads filled: the same headline came every frame ("A driver
+// left their car in the jam and walked", over and over) and filled the ticker. A headline already on it is counted.
+describe('a repeated headline', () => {
+  it('is counted on the one already there, which moves to the newest slot', () => {
+    let feed = feedWith([], ['Power restored']);
+    feed = feedWith(feed, ['A driver left their car in the jam and walked']);
+    feed = feedWith(feed, ['Power restored']);
+    feed = feedWith(feed, ['A driver left their car in the jam and walked']);
+    feed = feedWith(feed, ['A driver left their car in the jam and walked']);
+    expect(feed).toEqual(['Power restored ×2', 'A driver left their car in the jam and walked ×3']);
+  });
+});
