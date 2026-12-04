@@ -164,7 +164,8 @@ describe('live layer golden determinism', () => {
     // piles out: a behaviour change
     // 2026-12-03: a trip that needs a car is reachable (stopReachable passed the kerb position, not its tile, so every
     // drive was judged unreachable) — and is driven, never walked or cycled into a dead end: far more cars (3 → 42)
-    expect(first).toBe('cars=41 peds=186 cruisers=4 trains=5 flocks=11 #feb71ba8');
+    // 2026-12-03: …only within a two-way region (no driving into a pocket you can't drive back out of)
+    expect(first).toBe('cars=41 peds=183 cruisers=4 trains=5 flocks=11 #33dee349');
   });
 });
 

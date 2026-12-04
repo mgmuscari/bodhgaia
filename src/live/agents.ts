@@ -53,7 +53,7 @@ import {
   homeDrives,
   walkPath,
 } from './pathing';
-import { curbStallOffsets, isCarRoad, isParkable } from './network';
+import { carRegion, curbStallOffsets, isCarRoad, isParkable } from './network';
 import { takeHomeCar } from './homeCars';
 import { droneHub, launchDrone } from './drones';
 
@@ -250,7 +250,12 @@ export function stopReach(
   // every trip that needed a car was judged unreachable: measured 2026-12-03, the exurbs never commuted)
   const from = curb ? { x: Math.round(curb.x - 0.5), y: Math.round(curb.y - 0.5) } : null;
   const to = findParkingNear(state, map, plot.x, plot.y); // a parking spot near the plot
-  return from && to && roadPath(map, from.x, from.y, to.x, to.y, state.traffic) ? 'drive' : null;
+  if (!from || !to) return null;
+  // both ways: a pocket a car can drive into but never out of (beside a freeway, no ramp) is no destination
+  const region = carRegion(map);
+  const r = region[map.idx(from.x, from.y)]!;
+  if (r < 0 || r !== region[map.idx(to.x, to.y)]) return null;
+  return roadPath(map, from.x, from.y, to.x, to.y, state.traffic) ? 'drive' : null;
 }
 
 /** How a stop is reachable: on foot (so by bike too), only by car, or not at all (stopReach). */
