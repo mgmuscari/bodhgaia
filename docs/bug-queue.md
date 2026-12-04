@@ -31,6 +31,8 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
   - ✅ Routine collection rounds (Maddy 2026-10-21, "not seeing trucks at the dump"; branch `garbage-rounds`): every
     three game hours each depot sends a truck to a street of homes in its reach and hauls it to the landfill. Also
     fixed: a truck that dumped from the freeway beside the landfill had no way home and vanished.
+  - ✅ Click to follow (Maddy 2026-12-03, "struggling to find/follow a garbage truck"; branch `follow-movers`): Inspect
+    on a moving vehicle or person follows it; drag or Esc stops. Not yet: trains (their cars are rebuilt each step).
 - ✅ **Feature release 1.3.0** (2026-10-21): festivity, sandbox + difficulty, unhoused as people, garbage + landfill.
 - **Sandbox + difficulty (Maddy 2026-10-21)** — branch `sandbox-difficulty`: ✅ Gentle / Standard / Hard and Sandbox at
   New city (interdependence §10).
