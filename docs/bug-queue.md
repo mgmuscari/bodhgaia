@@ -17,8 +17,9 @@ The dated sections below this one are the **archive** (✅ done + diagnoses kept
 `playtest-log.md` stays only as the raw newest-first capture stream. Newest decisions at the bottom
 of each group. Branch `playtest/overnight-batch` (sequential, one branch).
 
-### 0 — Active direction (2026-10-08)
-- **Disasters** (`docs/design/disasters.md`): ✅ fire, ✅ spills, ✅ weather + floods, ✅ traffic accidents, ✅ violent crime (conditions, not cops). Next: merge `bodhgaia` → main when Maddy says.
+### 0 — Active direction (2026-12-03)
+- Post-1.3.0: none set. Closing out the garbage loop (rounds ✅); pick the next arc from §1.
+- ✅ **Disasters** (`docs/design/disasters.md`): fire, spills, weather + floods, traffic accidents, violent crime (conditions, not cops).
 - ✅ **Community events** (`docs/design/community-events.md`): craft fairs, block parties, festivals, parades,
   protests, uprisings — all emerging from conditions; festivities hang single-pixel prayer-flag strings.
 
@@ -27,9 +28,9 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
   ✅ meals against the cold and evictions against belonging (unhoused-residents.md). Living in cars: not chosen.
   ✅ Street garbage: eviction piles stay until a sanitation depot's trucks or the neighbours (Mutual Aid) clear them.
   - Follow-up idea: the desire-path junk (wear) as garbage the trucks also collect.
-  - Follow-up idea (Maddy 2026-10-21, "not seeing trucks at the dump"): routine collection rounds — each depot sends a
-    truck every few game hours to collect its area's household garbage and haul it to the landfill, so the dump is
-    busy and fills steadily (diversion then matters more).
+  - ✅ Routine collection rounds (Maddy 2026-10-21, "not seeing trucks at the dump"; branch `garbage-rounds`): every
+    three game hours each depot sends a truck to a street of homes in its reach and hauls it to the landfill. Also
+    fixed: a truck that dumped from the freeway beside the landfill had no way home and vanished.
 - ✅ **Feature release 1.3.0** (2026-10-21): festivity, sandbox + difficulty, unhoused as people, garbage + landfill.
 - **Sandbox + difficulty (Maddy 2026-10-21)** — branch `sandbox-difficulty`: ✅ Gentle / Standard / Hard and Sandbox at
   New city (interdependence §10).

@@ -53,7 +53,13 @@ below change game feel and need playtest judgement, so they're Maddy's call.
 - **The landfill** (Maddy: "the depots should feed a landfill"; `live/garbage.ts`, worldgen `moses.ts`):
   - **Sited:** every new city has one 3×3 landfill on the most redlined frontage. The service went to the greenlined
     districts, the burden to the redlined. Disinvestment never abandons it. It isn't in the build menu.
-  - **Hauling:** after loading a pile, a truck hauls it to the landfill, dumps it, then drives home.
+  - **Hauling:** after loading a pile, a truck hauls it to the landfill, dumps it, then drives home. It pulls up at
+    the nearest road by the landfill with a route both in and home. The redlined frontage is often the freeway, and a
+    truck that stopped on a carriageway with no way off used to vanish at the dump.
+  - **Rounds** (2026-12-03, Maddy: "not seeing trucks at the dump"): every three game hours each depot sends one
+    truck to the homes of a street in its reach, a different street each round, and hauls the load to the landfill.
+    One round at a time per depot, so a truck stays free for piles. Homes beyond every depot's reach get no rounds:
+    the depots are in the greenlined districts.
   - **Fill:** it's a saved stock. A new city's landfill starts with 60 loads of history.
   - **Diversion:** each compost hub keeps 15% of every load out of it, and each maker space 10%, up to 80% in all.
   - **Harm:** it poisons its own ground, seeps past its fence and leaches into adjacent water. All of that scales
