@@ -42,6 +42,16 @@ describe('the follow camera', () => {
     t.k.x = 65;
     t.follow.frame();
     expect(t.follow.active()).toBe(false);
+    expect(t.status.at(-1)).toBeNull(); // no stale "following" left on the status line
+  });
+
+  it('Escape stops it and clears the status line', () => {
+    const t = setup();
+    t.follow.pick(60, 60);
+    t.follow.frame();
+    t.follow.stop();
+    expect(t.follow.active()).toBe(false);
+    expect(t.status.at(-1)).toBeNull();
   });
 
   it('zooming keeps following', () => {

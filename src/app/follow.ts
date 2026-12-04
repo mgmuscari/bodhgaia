@@ -37,14 +37,19 @@ export function createFollow(d: FollowDeps): FollowCamera {
     said = s;
     d.setStatus(s);
   };
-  const stop = (): void => {
+  const reset = (): void => {
     f = null;
     set = null;
     said = null;
   };
+  /** Let it go, and take "following" off the status line. */
+  const stop = (): void => {
+    if (f) d.setStatus(null);
+    reset();
+  };
   return {
     pick(tx, ty) {
-      stop();
+      reset(); // the click's own readout replaces the status line
       f = d.on() ? pickMover(d.state(), tx, ty) : null;
       if (!f) return null;
       said = followLabel(f) + HINT;
@@ -56,7 +61,7 @@ export function createFollow(d: FollowDeps): FollowCamera {
       if (!d.on() || !stillOut(d.state(), f)) {
         const home = f.kind === 'garbage-truck' && (f.m as GarbageTruck).job === 'back';
         d.setStatus(home ? 'Garbage truck — back at the depot' : null);
-        stop();
+        reset();
         return;
       }
       if (set && camera.zoom === set.zoom && (camera.x !== set.x || camera.y !== set.y)) {
