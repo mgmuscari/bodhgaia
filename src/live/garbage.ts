@@ -9,7 +9,7 @@
 
 import type { GameMap } from '../engine/map';
 import type { AmbientState, GarbageTruck } from './types';
-import { BuiltKind } from '../engine/fabric';
+import { BuiltKind, isRoadKind } from '../engine/fabric';
 import { ZoneType, zoneTypeOf } from '../engine/zone';
 import { roadPath } from './pathing';
 import { board, drive, roadNear } from './trucks';
@@ -82,14 +82,14 @@ export function stepGarbage(state: AmbientState, map: GameMap): void {
       if (!k.round) state.evictedPiles = (state.evictedPiles ?? []).filter((p) => p.x !== k.pile.x || p.y !== k.pile.y); // loaded up
       // to the landfill with the load (Maddy 2026-10-21), if the city has one it can reach; else straight home
       const fill = nearestLandfill(map, Math.round(k.x), Math.round(k.y));
-      const to = fill === null ? null : roadNear(map, fill % map.width, Math.floor(fill / map.width), 3, 3);
-      const there = to ? roadPath(map, Math.round(k.x), Math.round(k.y), to.x, to.y, state.traffic) : null;
-      if (fill !== null && there && board(k, there, map)) {
+      const here = { x: Math.round(k.x), y: Math.round(k.y) };
+      const gate = fill === null ? null : landfillGate(map, fill, here, k.home, state.traffic);
+      if (fill !== null && gate && board(k, gate.path, map)) {
         k.job = 'haul';
         k.landfill = fill;
         return true;
       }
-      if (fill !== null && to && Math.round(k.x) === to.x && Math.round(k.y) === to.y) {
+      if (fill !== null && gate && gate.at.x === here.x && gate.at.y === here.y) {
         dump(state, map, fill); // already at its gate
       }
       return homeward(k);
@@ -118,6 +118,37 @@ export function stepGarbage(state: AmbientState, map: GameMap): void {
     return true;
   }
 }
+
+/** Where a truck at `from` pulls up to dump at landfill `t` (its anchor), to go home to `home` after: the nearest road
+ *  tile by it with a route both in and home — the redlined frontage it sits on is often the freeway, and a truck that
+ *  stopped on a carriageway with no way off it vanished at the dump (caught live). Null if there's none. */
+export function landfillGate(
+  map: GameMap,
+  t: number,
+  from: { x: number; y: number },
+  home: { x: number; y: number },
+  traffic?: Parameters<typeof roadPath>[5],
+): { at: { x: number; y: number }; path: number[] } | null {
+  const ax = t % map.width;
+  const ay = (t - ax) / map.width;
+  const near: { x: number; y: number; d: number }[] = [];
+  for (let y = ay - 3; y < ay + 6; y++) {
+    for (let x = ax - 3; x < ax + 6; x++) {
+      if (!map.inBounds(x, y) || !isRoadKind(map.built[map.idx(x, y)]!)) continue;
+      const dx = x < ax ? ax - x : x > ax + 2 ? x - ax - 2 : 0;
+      const dy = y < ay ? ay - y : y > ay + 2 ? y - ay - 2 : 0;
+      near.push({ x, y, d: dx + dy });
+    }
+  }
+  near.sort((a, b) => a.d - b.d || map.idx(a.x, a.y) - map.idx(b.x, b.y));
+  for (const g of near.slice(0, GATE_TRIES)) {
+    const path = roadPath(map, from.x, from.y, g.x, g.y, traffic);
+    if (path && roadPath(map, g.x, g.y, home.x, home.y, traffic)) return { at: { x: g.x, y: g.y }, path };
+  }
+  return null;
+}
+/** Road tiles by a landfill a truck tries as its gate, nearest first. */
+const GATE_TRIES = 8;
 
 /** The landfill nearest (x, y) — its anchor tile (top-left) — or null if the city has none. */
 function nearestLandfill(map: GameMap, x: number, y: number): number | null {

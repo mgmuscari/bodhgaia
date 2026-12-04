@@ -278,3 +278,29 @@ describe('routine collection rounds', () => {
     expect((t.state.garbageTrucks ?? []).some((k) => k.round)).toBe(true);
   });
 });
+
+// Caught live (2026-12-03): a landfill on the redlined frontage often sits on the freeway, and the truck took the
+// carriageway beside it as its gate — it could drive on, but there was no route home off it, so it vanished at the
+// dump. The gate is the nearest road by the landfill with a route both in and home.
+import { landfillGate } from '../../src/live/garbage';
+describe('the landfill gate', () => {
+  it('skips a closer road it could not get home from, for one it can', () => {
+    const map = new GameMap(80, 14);
+    const parcels = new ParcelStore();
+    for (let x = 0; x < 80; x++) placeTransport(map, x, 5, BuiltKind.RoadStreet);
+    for (let x = 0; x < 80; x++) placeTransport(map, x, 10, BuiltKind.RoadHighway); // closer, but no way on or off
+    placeParcel(map, parcels, { x: 60, y: 7, width: 3, height: 3, kind: BuiltKind.Landfill });
+    const g = landfillGate(map, map.idx(60, 7), { x: 10, y: 5 }, { x: 4, y: 5 });
+    expect(g).not.toBeNull();
+    expect(g!.at.y).toBe(5);
+  });
+
+  it('none when no road by it leads home', () => {
+    const map = new GameMap(80, 14);
+    const parcels = new ParcelStore();
+    for (let x = 0; x < 80; x++) placeTransport(map, x, 5, BuiltKind.RoadStreet);
+    for (let x = 0; x < 80; x++) placeTransport(map, x, 10, BuiltKind.RoadHighway);
+    placeParcel(map, parcels, { x: 60, y: 11, width: 3, height: 3, kind: BuiltKind.Landfill }); // by the freeway only
+    expect(landfillGate(map, map.idx(60, 11), { x: 10, y: 5 }, { x: 4, y: 5 })).toBeNull();
+  });
+});
