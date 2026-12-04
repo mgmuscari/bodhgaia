@@ -11,7 +11,7 @@ import { CivicState } from '../../src/civic/state';
 import { createEconomy } from '../../src/economy/model';
 import { DEFAULT_LEVERS, practiceProject } from '../../src/economy/run';
 import { createAmbientState } from '../../src/live/types';
-import { encodeBytes, decodeBytes, captureGame, restoreWorld, restoreTech, restoreCivic, restoreLive, parseSave, SAVE_VERSION, type GameParts } from '../../src/save/snapshot';
+import { encodeBytes, decodeBytes, captureGame, restoreWorld, restoreTech, restoreCivic, restoreLive, captureLive, parseSave, SAVE_VERSION, type GameParts } from '../../src/save/snapshot';
 
 // Save/load (Maddy 2026-10-02): the game's STOCKS serialize; everything derived (land value, coverage,
 // traffic, the partition, households, the agents) is recomputed from them on load.
@@ -228,8 +228,6 @@ describe('the piles on the street are saved (Maddy 2026-10-21: they stay until c
 });
 
 // Litter (2026-12-03) is saved with the city; a city saved before it keeps its paths' junk (litter from the wear).
-import { captureLive, restoreLive } from '../../src/save/snapshot';
-import { createAmbientState } from '../../src/live/types';
 describe('litter in a save', () => {
   it('round-trips', () => {
     const a = createAmbientState();

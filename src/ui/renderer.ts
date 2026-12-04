@@ -44,7 +44,7 @@ import { gameSec } from './gameTime';
 import type { AmbientState, LiveEvent } from '../live/types';
 import { MARK_MS, reticle } from './cctvContent';
 import { fireworkSparks } from './fireworksContent';
-import { donutPoses, skidLevel } from './sideshowContent';
+import { donutPoses, headingVec, skidLevel, type DonutPose } from './sideshowContent';
 import { dayNightBrightness, gameClock } from './lighting';
 import { OVERLAY_DIM } from './overlayLegend';
 
@@ -1335,11 +1335,16 @@ export class Renderer {
     }
 
     // A sideshow (Maddy 2026-10-21): its cars spinning donuts in the crossing, the watchers milling round it.
+    // At night their headlights sweep round the crowd: each car is a body that casts its beam like any car's.
+    const donuts: DonutPose[] = [];
     for (const g of ambient.gatherings ?? []) {
       if (g.kind !== 'sideshow' || g.leaving) continue;
       for (const c of donutPoses(g.site, g.cars ?? 1, g.id, performance.now())) {
         const img = this.sprites.get(`@sprite/car/${c.tint}/${c.dir8}`);
         if (img) this.drawArt(ctx, img, c.x, c.y, camera);
+        const h = headingVec(c.dir8);
+        addBody(c.x, c.y, h.hx, h.hy, CAR_LENGTH, CAR_WIDTH, night, img);
+        donuts.push(c);
       }
     }
 
@@ -1832,6 +1837,10 @@ export class Renderer {
       for (const { pose } of trucks) {
         const img = this.sprites.get(`@sprite/car-light/${heading8(pose.hx, pose.hy)}`);
         if (img) this.drawArt(ctx, img, pose.x, pose.y, camera);
+      }
+      for (const c of donuts) {
+        const img = this.sprites.get(`@sprite/car-light/${c.dir8}`); // a sideshow's spinning cars, lights on
+        if (img) this.drawArt(ctx, img, c.x, c.y, camera);
       }
       ctx.restore();
     }

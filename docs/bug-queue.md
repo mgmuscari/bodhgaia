@@ -38,8 +38,8 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
 - **Festivity (Maddy 2026-10-21)** — branch `festivity`: ✅ car sideshows at stressed neighbourhoods' crossings by
   night (bigger box → likelier, more cars; tire marks that fade); ✅ festival fireworks after dark.
   - ✅ Police at sideshows (2026-10-22, branch `sideshow-police`): cruisers come from a precinct in reach, break it up, arrest; trust falls.
-  - Follow-ups to consider:
-    a screech on the effects bus; headlights on the spinning cars at night.
+  - ✅ (2026-12-03, `small-items`) A tire screech on the effects bus every few seconds while one's on screen; headlights
+    on the spinning cars at night, cast like any car's, sweeping round the crowd.
 - **Mobile + zoom-to-event (Maddy 2026-10-21)** — branch `mobile-and-zoom`:
   - ✅ Zoom to event: the centring was exact (measured live); a wide event is now framed whole, the spot is marked
     with a blinking CCTV reticle, and the feed steps aside.

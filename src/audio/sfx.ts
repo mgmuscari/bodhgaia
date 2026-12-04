@@ -34,6 +34,7 @@ export const CUE_NAMES = [
   'relief',
   'loanTaken',
   'firework',
+  'screech',
 ] as const;
 export type CueName = (typeof CUE_NAMES)[number];
 
@@ -95,6 +96,9 @@ export const CUES: Readonly<Record<CueName, Cue>> = {
   loanTaken: [n('marimba', 60, 0.24, 0, 0.14), n('pluck', 55, 0.2, 0.1, 0.25)],
   // A firework over the festival (interdependence §6): a soft, distant pop, then its crackle — never a bang.
   firework: [n('thud', 43, 0.12, 0, 0.12), n('noise', 86, 0.06, 0.07, 0.06), n('noise', 81, 0.05, 0.14, 0.05), n('noise', 88, 0.04, 0.21, 0.05)],
+  // A sideshow's tire screech (Maddy 2026-10-21): a band of noise sliding down as the tyres bite, a few streets off —
+  // soft and short, under the pitch ceiling; the crowd's not the point, the car is.
+  screech: [n('noise', 87, 0.06, 0, 0.16), n('noise', 85, 0.06, 0.1, 0.18), n('noise', 82, 0.05, 0.22, 0.22), n('noise', 79, 0.03, 0.36, 0.2)],
 };
 
 /** Seconds from a cue's start to its last note's end. */
