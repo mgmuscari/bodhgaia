@@ -58,3 +58,27 @@ export function donutPoses(site: { x: number; y: number; w: number; h: number },
 export function skidLevel(skids: number): number {
   return skids >= 200 ? 3 : skids >= 100 ? 2 : skids >= 30 ? 1 : 0;
 }
+
+/** The unit vector of 8-way heading `d` (0 north, clockwise; snesAgents heading8's inverse) — where a donut car's
+ *  headlights point (the renderer casts them like any car's at night). */
+export function headingVec(d: number): { hx: number; hy: number } {
+  const D = Math.SQRT1_2;
+  const V: readonly (readonly [number, number])[] = [[0, -1], [D, -D], [1, 0], [D, D], [0, 1], [-D, D], [-1, 0], [-D, -D]];
+  const [hx, hy] = V[((d % 8) + 8) % 8]!;
+  return { hx, hy };
+}
+
+/** About how often (ms) a sideshow lets out a tire screech; each one lands up to SCREECH_JITTER_MS late. */
+export const SCREECH_EVERY_MS = 2600;
+const SCREECH_JITTER_MS = 1400;
+
+/** How many screeches sideshow `seed` lets out in (t0, t1] ms — the host plays one each, while it's on screen. */
+export function screechesBetween(seed: number, t0: number, t1: number): number {
+  if (t1 <= t0) return 0;
+  let n = 0;
+  for (let k = Math.max(0, Math.floor((t0 - SCREECH_JITTER_MS) / SCREECH_EVERY_MS)); k <= Math.floor(t1 / SCREECH_EVERY_MS); k++) {
+    const at = k * SCREECH_EVERY_MS + (hash2(k, 11, seed) % SCREECH_JITTER_MS);
+    if (at > t0 && at <= t1) n++;
+  }
+  return n;
+}

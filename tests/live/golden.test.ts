@@ -162,7 +162,8 @@ describe('live layer golden determinism', () => {
     // a behaviour change
     // 2026-12-03: the depots run routine collection rounds — trucks on the road and loads at the landfill with no
     // piles out: a behaviour change
-    expect(first).toBe('cars=3 peds=181 cruisers=3 trains=5 flocks=11 #549eed7a');
+    // 2026-12-03: litter, its own field laid and weathered with the wear (garbage rounds pick it up): one more field
+    expect(first).toBe('cars=3 peds=181 cruisers=3 trains=5 flocks=11 #92171f29');
   });
 });
 

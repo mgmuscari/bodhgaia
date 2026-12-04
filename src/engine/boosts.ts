@@ -49,6 +49,40 @@ export function makerSupplied(m: Foot, works: readonly Foot[]): boolean {
   return works.some((w) => gap(m, w) <= MAKER_SUPPLY);
 }
 
+/** Does a maker space within MAKER_SUPPLY (footprint to footprint) take the scrap of the works at `w`? */
+export function scrapReused(w: Foot, makers: readonly Foot[]): boolean {
+  return makers.some((m) => gap(w, m) <= MAKER_SUPPLY);
+}
+
+/** The footprints of every `kind` building on the map — from the built and parcel layers alone (each parcel's bounding
+ *  box; a tile with no parcel stands alone), with the tiles each covers. For the live fields, which hold no parcels. */
+export function footprintsOn(map: GameMap, kind: number): { foot: Foot; tiles: number[] }[] {
+  const byId = new Map<number, { foot: Foot; tiles: number[] }>();
+  const out: { foot: Foot; tiles: number[] }[] = [];
+  for (let t = 0; t < map.built.length; t++) {
+    if (map.built[t] !== kind) continue;
+    const x = t % map.width;
+    const y = (t - x) / map.width;
+    const id = map.parcel[t] ?? 0;
+    const have = id !== 0 ? byId.get(id) : undefined;
+    if (!have) {
+      const e = { foot: { x, y, w: 1, h: 1 }, tiles: [t] };
+      out.push(e);
+      if (id !== 0) byId.set(id, e);
+      continue;
+    }
+    const f = have.foot;
+    const x1 = Math.max(f.x + f.w - 1, x);
+    const y1 = Math.max(f.y + f.h - 1, y);
+    f.x = Math.min(f.x, x);
+    f.y = Math.min(f.y, y);
+    f.w = x1 - f.x + 1;
+    f.h = y1 - f.y + 1;
+    have.tiles.push(t);
+  }
+  return out;
+}
+
 export const MAKER_SUPPLIED_LINE = 'Supplied by the works nearby: reaches further, mends twice as fast';
 export const SCRAP_REUSED_LINE = 'A maker space takes its scrap: half the ground poison';
 
@@ -64,7 +98,7 @@ export function boostsOf(map: GameMap, parcels: ParcelStore, i: number, index?: 
   if (p.kind === BuiltKind.MakerSpace || p.kind === BuiltKind.Industrial) {
     const idx = index ?? boostIndex(parcels);
     if (p.kind === BuiltKind.MakerSpace && makerSupplied(f, idx.works)) out.push(MAKER_SUPPLIED_LINE);
-    if (p.kind === BuiltKind.Industrial && idx.makers.some((m) => gap(f, m) <= MAKER_SUPPLY)) out.push(SCRAP_REUSED_LINE);
+    if (p.kind === BuiltKind.Industrial && scrapReused(f, idx.makers)) out.push(SCRAP_REUSED_LINE);
   }
   return out;
 }

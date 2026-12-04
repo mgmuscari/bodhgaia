@@ -42,6 +42,8 @@ export const DUMP = seconds(2);
 export const COMPOST_DIVERT = 0.15;
 export const MAKER_DIVERT = 0.1;
 export const DIVERT_MAX = 0.8;
+/** How far (Manhattan, tiles) from its stop a round picks up the litter. */
+export const LITTER_REACH = 4;
 /** How often (substeps) each depot sends a truck on its round — every three game hours (a day is ~157 s). */
 export const ROUND_EVERY = seconds((157 / 24) * 3);
 /** How often (substeps) the depots look for work. */
@@ -79,7 +81,8 @@ export function stepGarbage(state: AmbientState, map: GameMap): void {
     }
     if (k.job === 'loading') {
       if (--k.wait > 0) return true;
-      if (!k.round) state.evictedPiles = (state.evictedPiles ?? []).filter((p) => p.x !== k.pile.x || p.y !== k.pile.y); // loaded up
+      if (k.round) pickUpLitter(state, map, k.pile);
+      else state.evictedPiles = (state.evictedPiles ?? []).filter((p) => p.x !== k.pile.x || p.y !== k.pile.y); // loaded up
       // to the landfill with the load (Maddy 2026-10-21), if the city has one it can reach; else straight home
       const fill = nearestLandfill(map, Math.round(k.x), Math.round(k.y));
       const here = { x: Math.round(k.x), y: Math.round(k.y) };
@@ -257,5 +260,18 @@ function sendRounds(state: AmbientState, map: GameMap, n: number): void {
     const path = roadPath(map, from.x, from.y, to.x, to.y, state.traffic);
     const k: GarbageTruck = { x: from.x, y: from.y, dir: 1, tx: from.x, ty: from.y, job: 'out', home: from, wait: 0, depot: d, pile: to, round: true };
     if (path && board(k, path, map)) trucks.push(k);
+  }
+}
+
+/** A round's crew picks up the litter within LITTER_REACH of its stop — the path stays worn. Never at a camp: the
+ *  things beside the tents are people's belongings, and taking them would be a sweep. */
+function pickUpLitter(state: AmbientState, map: GameMap, at: { x: number; y: number }): void {
+  for (let y = at.y - LITTER_REACH; y <= at.y + LITTER_REACH; y++) {
+    for (let x = at.x - LITTER_REACH; x <= at.x + LITTER_REACH; x++) {
+      if (!map.inBounds(x, y) || Math.abs(x - at.x) + Math.abs(y - at.y) > LITTER_REACH) continue;
+      const t = map.idx(x, y);
+      if ((state.camps?.get(t) ?? 0) > 0) continue;
+      state.litter.delete(t);
+    }
   }
 }
