@@ -210,3 +210,71 @@ describe('capping the landfill', () => {
     expect(state.groundPollution.get(map.idx(7, 5)) ?? 0).toBeLessThanOrEqual(after); // only healing from here
   });
 });
+
+// Routine collection rounds (Maddy 2026-10-21, "not seeing trucks at the dump"): every few game hours each depot
+// sends a truck to collect the household garbage of a street in its reach and haul it to the landfill — so the
+// dump is busy and fills steadily, and keeping waste out of it matters. Only the homes in reach are served:
+// the depots sit in the greenlined districts, so the redlined streets beyond them go without.
+import { ROUND_EVERY } from '../../src/live/garbage';
+import { seconds } from '../../src/live/tuning';
+describe('routine collection rounds', () => {
+  function rounds(homeX: number, landfill = true) {
+    const map = new GameMap(80, 12);
+    const parcels = new ParcelStore();
+    for (let x = 0; x < 80; x++) placeTransport(map, x, 5, BuiltKind.RoadStreet);
+    placeParcel(map, parcels, { x: 3, y: 3, width: 2, height: 2, kind: BuiltKind.SanitationDepot });
+    placeParcel(map, parcels, { x: homeX, y: 3, width: 1, height: 1, kind: BuiltKind.HouseSingle });
+    if (landfill) placeParcel(map, parcels, { x: 60, y: 6, width: 3, height: 3, kind: BuiltKind.Landfill });
+    return { map, state: createAmbientState() };
+  }
+
+  it('with no piles on the street, a depot still sends a truck on its round to the homes in reach', () => {
+    const t = rounds(20);
+    run(t, ROUND_EVERY + 1);
+    const trucks = t.state.garbageTrucks ?? [];
+    expect(trucks).toHaveLength(1);
+    expect(trucks[0]!.round).toBe(true);
+  });
+
+  it('the round hauls its load to the landfill, which fills', () => {
+    const t = rounds(20);
+    let dumped = false;
+    for (let k = 0; k < 60_000 && !dumped; k++) {
+      stepGarbage(t.state, t.map);
+      dumped = t.state.garbageTrucks?.some((g) => g.round && g.job === 'dumping') ?? false;
+    }
+    expect(dumped).toBe(true);
+    run(t, seconds(3));
+    expect(landfillFill(t.state)).toBeGreaterThan(0);
+  });
+
+  it('a round never clears a pile it was not sent for', () => {
+    const t = rounds(20);
+    t.state.evictedPiles = [{ x: 70, y: 5, seed: 0, hx: 0, hy: -1, age: 0 }]; // beyond reach
+    run(t, ROUND_EVERY * 3);
+    expect(t.state.evictedPiles).toHaveLength(1);
+  });
+
+  it('homes beyond every depot’s reach get no round', () => {
+    const t = rounds(3 + DEPOT_REACH + 10);
+    run(t, ROUND_EVERY * 3);
+    expect(t.state.garbageTrucks ?? []).toHaveLength(0);
+  });
+
+  it('a depot runs one round at a time, and leaves room for a pile', () => {
+    const t = rounds(20);
+    run(t, ROUND_EVERY + 1);
+    t.state.evictedPiles = [{ x: 14, y: 5, seed: 0, hx: 0, hy: -1, age: 0 }];
+    run(t, 40);
+    const trucks = t.state.garbageTrucks ?? [];
+    expect(trucks.filter((k) => k.round)).toHaveLength(1);
+    expect(trucks.filter((k) => !k.round)).toHaveLength(1);
+  });
+
+  it('runs in the live step', () => {
+    const t = rounds(20);
+    const rng = createRng('r');
+    for (let k = 0; k < ROUND_EVERY + 30; k++) stepAmbient(t.state, t.map, rng, 1000 / 30);
+    expect((t.state.garbageTrucks ?? []).some((k) => k.round)).toBe(true);
+  });
+});

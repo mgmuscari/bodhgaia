@@ -76,7 +76,7 @@ function substep(state: AmbientState, map: GameMap, rng: Rng): void {
   if (state.drones?.length) stepDrones(state); // deliveries in the air
   schoolRun(state, map, state.hour); // the walk to school, and home (once at each hour)
   if (state.pupils?.length) stepPupils(state, map);
-  stepGarbage(state, map); // the depots' trucks clear the piles on the street (a no-op with none and no trucks)
+  stepGarbage(state, map); // the depots' trucks: the piles on the street, and their routine rounds
   if (state.foodRuns?.length || state.vans?.length) {
     spawnVans(state, map); // this hour's food-bank runs, made visible
     stepVans(state, map);
