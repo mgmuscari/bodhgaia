@@ -10,6 +10,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '1.4.1',
+    notes: [
+      'A city saved straight after it was resumed keeps its place in time — before, it could forget how long it had been running, and the neighbourhoods’ record of recent repairs went with it.',
+    ],
+  },
+  {
     version: '1.4.0',
     notes: [
       'The outer towns commute. People who can only get to work or the shops by car now drive there — before, every trip that needed a car was quietly called off. Expect a lot more traffic, and the jams that come with it.',
