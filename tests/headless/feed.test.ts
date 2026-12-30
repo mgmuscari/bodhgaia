@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as B from '../../src/headless/index';
 import { createGame } from '../../src/game/game';
-import { createFeed, AGENT_KINDS, AGENT_STRIDE, CHUNK, TILE_STRIDE, TILE_COLUMNS } from '../../src/headless/feed';
+import { createFeed, AGENT_KINDS, AGENT_STRIDE, CHUNK, TILE_STRIDE, TILE_COLUMNS, PROP_KINDS, PROP_STRIDE, RENDER_COVERAGE } from '../../src/headless/feed';
+import { donutPoses } from '../../src/ui/sideshowContent';
+import fs from 'node:fs';
 import { BuiltKind, hashWorld, isRoadKind } from '../../src/engine/fabric';
 import { offStreet } from '../../src/live/types';
 import { trainPoses } from '../../src/live/poses';
@@ -181,7 +183,8 @@ describe('the feed: agents', () => {
       trainCells +
       (st.drones?.length ?? 0) +
       birds +
-      (st.wanderer ? 1 : 0);
+      (st.wanderer ? 1 : 0) +
+      (st.gatherings ?? []).filter((x) => x.kind === 'sideshow' && !x.leaving).reduce((n, x) => n + donutPoses(x.site, x.cars ?? 1, x.id, 0).length, 0);
     expect(st.cars.length + st.peds.length).toBeGreaterThan(0); // non-vacuous
     expect(f.agentCount).toBe(expected);
     expect(f.agents.length).toBe(expected * AGENT_STRIDE);
@@ -241,6 +244,49 @@ describe('the feed: the powered anchors (the dark blocks and red pips)', () => {
   });
 });
 
+describe('the feed covers everything the web renderer draws', () => {
+  it('every ambient field src/ui/renderer.ts reads is classified in RENDER_COVERAGE (an agent kind, a prop kind, or why not)', () => {
+    const renderer = fs.readFileSync('src/ui/renderer.ts', 'utf8');
+    const read = new Set([...renderer.matchAll(/\bambient\.([a-zA-Z]+)/g)].map((m) => m[1]!));
+    read.add('cruisers').add('peds'); // drawn from computeFramePoses(ambient, …)
+    const missing = [...read].filter((f) => !(f in RENDER_COVERAGE));
+    expect(missing, `drawn by the renderer, not in the feed: ${missing.join(', ')}`).toEqual([]);
+    for (const [field, cover] of Object.entries(RENDER_COVERAGE)) {
+      if (Array.isArray(cover)) for (const k of cover) expect([...AGENT_KINDS, ...PROP_KINDS] as string[], `${field} → ${k}`).toContain(k);
+    }
+  });
+
+  it('carries the sideshow cars (movers) and the stalls, the collapsed, the fallen, memorials, piles and fires (props)', () => {
+    const g = newGame();
+    g.advance(1000 / 30);
+    const st = g.live.state;
+    st.gatherings = [
+      { id: 7, kind: 'sideshow', site: { x: 10, y: 10, w: 4, h: 4 }, hood: 0, age: 0, life: 100, leaving: false, cars: 3 } as never,
+      { id: 8, kind: 'craft-fair', site: { x: 30, y: 30, w: 3, h: 3 }, hood: 0, age: 0, life: 100, leaving: false } as never,
+    ];
+    st.dying = [{ x: 5, y: 6, t: 0, from: {} }, { x: 6, y: 6, t: 0, from: {}, carried: true }];
+    st.fallen = [{ x: 7, y: 8, t: 0 }];
+    st.memorials = [{ x: 9, y: 9, age: 0 }];
+    st.evictedPiles = [{ x: 11, y: 12, seed: 1, age: 0 }];
+    st.burning = [{ x: 20, y: 21, w: 2, h: 2 }];
+    const feed = createFeed(g);
+    const f = feed.snapshotChanges();
+    const kinds = [...f.propKinds].map((k) => PROP_KINDS[k]);
+    expect(kinds.filter((k) => k === 'stall')).toHaveLength(4);
+    expect(kinds.filter((k) => k === 'collapsed')).toHaveLength(1); // the one an ambulance carries isn't lying there
+    for (const k of ['fallen', 'memorial', 'pile', 'fire'] as const) expect(kinds.filter((x) => x === k)).toHaveLength(1);
+    const fire = kinds.indexOf('fire');
+    expect([...f.props.subarray(fire * PROP_STRIDE, fire * PROP_STRIDE + 4)]).toEqual([20, 21, 2, 2]);
+    const cars = [...f.agentKinds].map((k) => AGENT_KINDS[k]).filter((k) => k === 'sideshow-car');
+    expect(cars).toHaveLength(3);
+    // their ids are stable feed to feed (per gathering and car; the injected sideshow wouldn't survive a live step)
+    const idsOf = (x: typeof f) => [...x.agentIds].filter((_, i) => AGENT_KINDS[x.agentKinds[i]!] === 'sideshow-car');
+    const first = idsOf(f);
+    expect(new Set(first).size).toBe(3);
+    expect(idsOf(feed.snapshotChanges())).toEqual(first);
+  });
+});
+
 describe('the bridge surface (globalThis.Bodhgaia)', () => {
   it('createWorld → stepSim → save → load round-trips the world hash and the digest', () => {
     const h = B.createWorld('bodhi', SIZE, 0);
@@ -275,7 +321,9 @@ describe('the bridge surface (globalThis.Bodhgaia)', () => {
     expect(c.bridgeVersion).toBe(1);
     expect(c.tiles.columns.map((x: { name: string }) => x.name)).toEqual([...TILE_COLUMNS]);
     expect(c.agents.columns).toEqual(['x', 'y', 'hx', 'hy']);
-    for (const k of ['car', 'cruiser', 'ped', 'firetruck', 'ambulance', 'van', 'garbage-truck', 'train-loco', 'tram-head', 'bird']) expect(c.agents.kinds).toContain(k);
+    for (const k of ['car', 'cruiser', 'ped', 'firetruck', 'ambulance', 'van', 'garbage-truck', 'train-loco', 'tram-head', 'bird', 'sideshow-car']) expect(c.agents.kinds).toContain(k);
+    expect(c.props.columns).toEqual(['x', 'y', 'w', 'h']);
+    expect(c.props.kinds).toEqual([...PROP_KINDS]);
     const codes = new Set(c.builtKinds.map((k: { code: number }) => k.code));
     for (const code of Object.values(BuiltKind)) expect(codes.has(code)).toBe(true);
     expect(c.builtKinds.find((k: { code: number }) => k.code === BuiltKind.School).footprint).toEqual({ w: 2, h: 2 });

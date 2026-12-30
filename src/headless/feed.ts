@@ -22,6 +22,7 @@ import { FNV_OFFSET, FNV_PRIME } from '../engine/map';
 import { computeFramePoses } from '../ui/framePoses';
 import { ambientAlpha, laneOnTile, movingPose, pedPose, streetAt, trainPoses, wandererPose, type Pose } from '../live/poses';
 import { LANE } from '../live/geometry';
+import { donutPoses, headingVec } from '../ui/sideshowContent';
 
 export const CHUNK = 16;
 /** The tile columns, in order (the contract publishes them). */
@@ -49,9 +50,56 @@ export const AGENT_KINDS = [
   'drone',
   'bird',
   'wanderer',
+  'sideshow-car',
 ] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 const KIND = Object.fromEntries(AGENT_KINDS.map((k, i) => [k, i])) as Record<AgentKind, number>;
+
+/** The prop columns (static things the web draws on the ground, not movers): a rectangle in tiles. */
+export const PROP_COLUMNS = ['x', 'y', 'w', 'h'] as const;
+export const PROP_STRIDE = PROP_COLUMNS.length;
+/** Every prop kind — the code is the index. Append only. */
+export const PROP_KINDS = ['stall', 'collapsed', 'fallen', 'memorial', 'pile', 'fire'] as const;
+export type PropKind = (typeof PROP_KINDS)[number];
+const PROP = Object.fromEntries(PROP_KINDS.map((k, i) => [k, i])) as Record<PropKind, number>;
+
+/**
+ * Every ambient field the web renderer (src/ui/renderer.ts) reads, and where the feed carries it — an agent kind, a
+ * prop kind, or why not. tests/headless/feed.test.ts scans the renderer: a field drawn there and missing here fails, so
+ * the next thing the web draws can't silently go missing from the headset.
+ */
+export const RENDER_COVERAGE: Record<string, readonly (AgentKind | PropKind)[] | { excluded: string }> = {
+  cars: ['car'],
+  cruisers: ['cruiser'],
+  peds: ['ped'],
+  trucks: ['firetruck'],
+  ambulances: ['ambulance'],
+  vans: ['van'],
+  garbageTrucks: ['garbage-truck'],
+  pupils: ['pupil'],
+  trains: ['train-loco', 'train-car', 'tram-head', 'tram-car'],
+  drones: ['drone'],
+  birds: ['bird'],
+  wanderer: ['wanderer'],
+  gatherings: ['sideshow-car', 'stall'],
+  dying: ['collapsed'],
+  fallen: ['fallen'],
+  memorials: ['memorial'],
+  evictedPiles: ['pile'],
+  burning: ['fire'],
+  camps: { excluded: 'v2: tents are a live mark baked into the base (design: Out of scope)' },
+  wear: { excluded: 'v2: live mark' },
+  litter: { excluded: 'v2: live mark' },
+  skids: { excluded: 'v2: live mark' },
+  buildingHealth: { excluded: 'v2: live mark' },
+  waterPollution: { excluded: 'v2: live field (tint)' },
+  pollution: { excluded: 'v2: live field (smog)' },
+  toxic: { excluded: 'v2: live field (smog)' },
+  wind: { excluded: 'v2: live field (smog drift)' },
+  policeViolence: { excluded: 'an overlay, not the map' },
+  flooded: { excluded: 'v2: live field (flood water)' },
+  rain: { excluded: 'weather is the host\'s (it has the event)' },
+};
 
 export interface Feed {
   /** Dirty chunk indices (row-major over the chunk grid: ⌊ty/16⌋·chunkCols + ⌊tx/16⌋). */
@@ -65,6 +113,11 @@ export interface Feed {
   /** agentCount stable ids (per mover, for the life of the game). */
   agentIds: Uint32Array;
   agentCount: number;
+  /** propCount rows × PROP_STRIDE: x, y, w, h (tiles) — stalls, the collapsed and the fallen, memorials, piles, fires. */
+  props: Float32Array;
+  /** propCount PROP_KINDS codes. */
+  propKinds: Uint16Array;
+  propCount: number;
   /** True iff the grid was re-solved since the last feed (a 'power' event was drained) — then `powered` holds it. */
   powerChanged: boolean;
   /** When powerChanged: the tile index (y·width + x) of every powered anchor, ascending (a consumer whose anchor is
@@ -143,6 +196,8 @@ export function createFeed(game: Game, prof?: FeedProf): FeedSource {
   let kindBuf = new Uint16Array(1024);
   let idBuf = new Uint32Array(1024);
   let poweredBuf = new Int32Array(256);
+  let propBuf = new Float32Array(64 * PROP_STRIDE);
+  let propKindBuf = new Uint16Array(64);
   let hashedAt = -1; // the mapEpoch the map was last re-hashed at (-1: never)
 
   const ids = new WeakMap<object, number>();
@@ -251,6 +306,11 @@ export function createFeed(game: Game, prof?: FeedProf): FeedSource {
               hy: b.vy,
             });
         if (st.wanderer) put('wanderer', idOf(st.wanderer), wandererPose(st.wanderer, alpha));
+      // a sideshow's cars spinning donuts — posed on the game's wall time, as the web poses them on its own
+      for (const g of st.gatherings ?? []) {
+        if (g.kind !== 'sideshow' || g.leaving) continue;
+        donutPoses(g.site, g.cars ?? 1, g.id, game.nowMs).forEach((c, k) => put('sideshow-car', cellId(g, k), { x: c.x, y: c.y, ...headingVec(c.dir8) }));
+      }
       });
 
       // the grid: only after a re-solve (the web re-publishes it on the same event)
@@ -267,6 +327,36 @@ export function createFeed(game: Game, prof?: FeedProf): FeedSource {
         powered = anchors.length;
       }
 
+      // props: the static things on the ground
+      let np = 0;
+      const prop = (kind: PropKind, x: number, y: number, w = 1, h = 1): void => {
+        if (np >= propKindBuf.length) {
+          const cap = propKindBuf.length * 2;
+          const a = new Float32Array(cap * PROP_STRIDE);
+          a.set(propBuf);
+          propBuf = a;
+          const k = new Uint16Array(cap);
+          k.set(propKindBuf);
+          propKindBuf = k;
+        }
+        const o = np * PROP_STRIDE;
+        propBuf[o] = x;
+        propBuf[o + 1] = y;
+        propBuf[o + 2] = w;
+        propBuf[o + 3] = h;
+        propKindBuf[np++] = PROP[kind];
+      };
+      for (const g of st.gatherings ?? []) {
+        if (g.kind !== 'craft-fair') continue; // the four stalls round the bazaar (renderer.ts)
+        const { x, y, w, h } = g.site;
+        for (const [sx, sy] of [[x + 0.5, y + 0.55], [x + w - 0.5, y + 0.55], [x + 0.5, y + h - 0.45], [x + w - 0.5, y + h - 0.45]] as const) prop('stall', sx, sy, 0, 0);
+      }
+      for (const d of st.dying ?? []) if (!d.carried) prop('collapsed', d.x, d.y);
+      for (const f of st.fallen ?? []) prop('fallen', f.x, f.y);
+      for (const m of st.memorials ?? []) prop('memorial', m.x, m.y);
+      for (const p of st.evictedPiles ?? []) prop('pile', p.x, p.y);
+      for (const b of st.burning ?? []) prop('fire', b.x, b.y, b.w, b.h);
+
       return {
         chunks: chunkBuf.subarray(0, dirty),
         tiles: tileBuf.subarray(0, dirty * BLOCK),
@@ -274,6 +364,9 @@ export function createFeed(game: Game, prof?: FeedProf): FeedSource {
         agentKinds: kindBuf.subarray(0, n),
         agentIds: idBuf.subarray(0, n),
         agentCount: n,
+        props: propBuf.subarray(0, np * PROP_STRIDE),
+        propKinds: propKindBuf.subarray(0, np),
+        propCount: np,
         powerChanged,
         powered: poweredBuf.subarray(0, powered),
         events: JSON.stringify(events),

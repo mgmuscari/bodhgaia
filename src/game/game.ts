@@ -101,6 +101,8 @@ export interface Game {
   /** Moves whenever the map may have been written: a sim tick, a power solve, an economy hour, a successful tool. The
    *  live layer never writes the map (tested), so between moves the map — every layer the feed carries — is still. */
   readonly mapEpoch: number;
+  /** The host wall time of the latest advance (or the birth time before the first) — cosmetic clocks read it. */
+  readonly nowMs: number;
   /** Advance every clock to wall time `nowMs`: the power hour, the economy hour, the sim ticks, then — iff the life
    *  layer is on and `live` (the host is showing it) — the live step and its events' costs. */
   advance(nowMs: number, live?: boolean): void;
@@ -287,6 +289,9 @@ export function createGame(deps: GameDeps): Game {
     },
     get mapEpoch() {
       return mapEpoch;
+    },
+    get nowMs() {
+      return nowMs;
     },
     advance(at, showLive = true) {
       nowMs = at;

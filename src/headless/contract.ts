@@ -7,7 +7,7 @@ import { builtKindName } from '../engine/builtNames';
 import { LandCover, Water } from '../engine/map';
 import { toolDef, type ToolReason } from '../tools/tools';
 import { GAME_EVENT_KINDS } from '../game/game';
-import { AGENT_COLUMNS, AGENT_KINDS, AGENT_STRIDE, CHUNK, ELEV_STEPS, TILE_COLUMNS, TILE_STRIDE } from './feed';
+import { AGENT_COLUMNS, AGENT_KINDS, AGENT_STRIDE, CHUNK, ELEV_STEPS, PROP_COLUMNS, PROP_KINDS, PROP_STRIDE, TILE_COLUMNS, TILE_STRIDE } from './feed';
 
 export const BRIDGE_VERSION = 1;
 
@@ -53,6 +53,7 @@ export interface Contract {
   builtKinds: { code: number; name: string; key: string; footprint?: { w: number; h: number } }[];
   water: Record<string, number>;
   landCover: Record<string, number>;
+  props: { stride: number; columns: readonly string[]; kinds: readonly string[]; kindDtype: 'uint16' };
   powered: { dtype: 'int32'; meaning: string };
   toolReasons: readonly string[];
   eventKinds: readonly string[];
@@ -71,6 +72,7 @@ export function contract(): Contract {
     }),
     water: { ...Water },
     landCover: { ...LandCover },
+    props: { stride: PROP_STRIDE, columns: PROP_COLUMNS, kinds: PROP_KINDS, kindDtype: 'uint16' },
     powered: { dtype: 'int32', meaning: 'feed.powered, when feed.powerChanged: tile index (y*width + x) of every powered anchor, ascending' },
     toolReasons: TOOL_REASONS,
     eventKinds: GAME_EVENT_KINDS,
