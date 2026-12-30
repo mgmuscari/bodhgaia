@@ -39,11 +39,12 @@ interface Bridge {
 
 let B: Bridge;
 let ctx: vm.Context;
+let code = '';
 
 beforeAll(async () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bodhgaia-headless-'));
   await build({ configFile: path.resolve('vite.headless.config.ts'), logLevel: 'silent', build: { outDir } });
-  const code = fs.readFileSync(path.join(outDir, 'bodhgaia-sim.js'), 'utf8');
+  code = fs.readFileSync(path.join(outDir, 'bodhgaia-sim.js'), 'utf8');
   ctx = vm.createContext({}); // nothing but the builtins
   vm.runInContext('delete globalThis.console', ctx); // V8 (like JSC) builds one in; take it away to exercise the stand-in
   for (const g of ['window', 'document', 'performance', 'setTimeout', 'requestAnimationFrame', 'TextEncoder', 'console']) {
@@ -54,6 +55,13 @@ beforeAll(async () => {
 }, 120_000);
 
 describe('the headless bundle in a bare context', () => {
+  it('names no Web API at all — not even on a path the smoke never runs', () => {
+    const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, ''); // prose may say "window"
+    for (const name of ['performance.', 'window.', 'document.', 'localStorage', 'requestAnimationFrame', 'setTimeout(']) {
+      expect(live.includes(name), `the bundle mentions ${name}`).toBe(false);
+    }
+  });
+
   it('exposes globalThis.Bodhgaia at bridge version 1, and its contract', () => {
     expect(B.BRIDGE_VERSION).toBe(1);
     expect(JSON.parse(B.contract()).bridgeVersion).toBe(1);

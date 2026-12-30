@@ -64,8 +64,8 @@ export interface LiveDeps {
   legacyDisplaced?: number;
   /** How hard the history stage was, percent of standard (the city's difficulty, engine/mode.ts). Default 100. */
   historyPct?: number;
-  /** Wall-clock ms (default performance.now). */
-  now?(): number;
+  /** The host's wall clock, ms (the game passes it: no timer is read here — a bare JSContext has none). */
+  now(): number;
 }
 
 export interface LiveLayer {
@@ -92,7 +92,7 @@ export interface LiveLayer {
 
 export function createLive(deps: LiveDeps): LiveLayer {
   const { seed, map, parcels } = deps;
-  const now = deps.now ?? (() => performance.now());
+  const { now } = deps;
   applyLiveCaps(deps.caps);
 
   const ambientRng = createRng(seed).fork('ambient');
