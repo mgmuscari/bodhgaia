@@ -6,6 +6,7 @@ import { ZoneType, zoneTypeOf } from '../../src/engine/zone';
 import { saveDigest, type SaveV1 } from '../../src/save/snapshot';
 import type { ToolId } from '../../src/tools/tools';
 import type { LiveEvent } from '../../src/live/types';
+import fixture from './fixtures/hash120.json';
 
 // Targeted scenarios for the rules that moved into src/game for OWNERSHIP (they mutate sim, econ, civic or live
 // state but were wired in main.ts as if they were ui): mourning a death, a granted practice re-solving the grid, a
@@ -65,14 +66,16 @@ function game(save: SaveV1 | null = null): Driver {
 
 const DRIVERS = { reference: ref, game } as const;
 
-/** Run `scenario` on both and require the same end state. */
-function parity(scenario: (d: Driver) => void, save: SaveV1 | null = null): void {
-  const a = ref(save);
-  const b = game(save);
-  scenario(a);
-  scenario(b);
-  expect(hashWorld(b.world)).toBe(hashWorld(a.world));
-  expect(saveDigest(b.capture())).toBe(saveDigest(a.capture()));
+type Pinned = Exclude<keyof typeof fixture.scenarios, '_doc'>;
+
+/** Run `scenario` on both; each must land on the end state pinned from the pre-move tree. */
+function parity(name: Pinned, scenario: (d: Driver) => void, save: SaveV1 | null = null): void {
+  const want = fixture.scenarios[name];
+  for (const mk of [ref, game]) {
+    const d = mk(save);
+    scenario(d);
+    expect({ world: hashWorld(d.world), save: saveDigest(d.capture()) }, mk === ref ? 'reference' : 'game').toEqual(want);
+  }
 }
 
 const firstHome = (d: Driver) => {
@@ -182,17 +185,17 @@ describe('ownership scenarios: each rule runs on both, and both land in the same
     expect(g.ran.jobsLift.some((l) => l !== 1)).toBe(true);
   });
 
-  it('mourn: same end state', () => parity(mourn));
-  it('grant: same end state', () => parity(grant));
-  it('built: same end state', () => parity(built));
-  it('plant: same end state (the smog sources re-derived on placement)', () => parity(plant));
-  it('displace: same end state', () => parity(displace, rentSave()));
-  it('schools: same end state, and the same jobs indicator (the lift)', () => {
+  it('mourn: both land on the pinned end state', () => parity('mourn', mourn));
+  it('grant: both land on the pinned end state', () => parity('grant', grant));
+  it('built: both land on the pinned end state', () => parity('built', built));
+  it('plant: both land on the pinned end state (the smog sources re-derived on placement)', () => parity('plant', plant));
+  it('displace: both land on the pinned end state', () => parity('displace', displace, rentSave()));
+  it('schools: both land on the pinned end state (the lift feeds econ state)', () => parity('schools', schools));
+  it('schools: the same jobs indicator on both (readable secondary)', () => {
     const a = ref();
     const b = game();
     schools(a);
     schools(b);
     expect(b.economy.budgetView().indicators).toEqual(a.economy.budgetView().indicators);
-    expect(saveDigest(b.capture())).toBe(saveDigest(a.capture()));
   });
 });

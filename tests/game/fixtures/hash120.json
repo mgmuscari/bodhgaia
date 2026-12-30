@@ -1,14 +1,71 @@
 {
-  "_doc": "Recorded from tests/game/reference.ts — the release-1.4.0 composition main.ts wired by hand — at 128x128, standard mode, no save, clock offset 0 (06:00). `world` is hashWorld (map + parcels); `save` is saveDigest(captureGame(...)) (tech, civic, econ, live stocks, batteries, tick too). `sim`: 120 fixed ticks (0..119), nothing else. `frames`: main's frame order at 30 Hz for `frameSeconds` of wall time (~3 in-game hours: power hours, economy hours, sim, live steps, death costs), phase-B hourly closures excluded. NEVER re-pin: a moved value is a changed rule.",
+  "_doc": "Recorded from tests/game/reference.ts \u2014 the release-1.4.0 composition main.ts wired by hand \u2014 at 128x128, standard mode, no save, clock offset 0 (06:00). `world` is hashWorld (map + parcels); `save` is saveDigest(captureGame(...)) (tech, civic, econ, live stocks, batteries, tick too). `sim`: 120 fixed ticks (0..119), nothing else. `frames`: main's frame order at 30 Hz for `frameSeconds` of wall time (~3 in-game hours: power hours, economy hours, sim, live steps, death costs), phase-B hourly closures excluded. NEVER re-pin: a moved value is a changed rule.",
   "size": 128,
   "ticks": 120,
   "frameSeconds": 20,
   "sim": {
-    "bodhi": { "start": { "world": "444dd941", "save": "9eb00d9f" }, "after": { "world": "bf258c5c", "save": "aa98a6a1" } },
-    "oakland": { "start": { "world": "11c3054b", "save": "78b88faa" }, "after": { "world": "dca88aab", "save": "e8da0034" } },
-    "acorn": { "start": { "world": "196c71da", "save": "ad9a913f" }, "after": { "world": "60b4b8ea", "save": "faed6476" } }
+    "bodhi": {
+      "start": {
+        "world": "444dd941",
+        "save": "9eb00d9f"
+      },
+      "after": {
+        "world": "bf258c5c",
+        "save": "aa98a6a1"
+      }
+    },
+    "oakland": {
+      "start": {
+        "world": "11c3054b",
+        "save": "78b88faa"
+      },
+      "after": {
+        "world": "dca88aab",
+        "save": "e8da0034"
+      }
+    },
+    "acorn": {
+      "start": {
+        "world": "196c71da",
+        "save": "ad9a913f"
+      },
+      "after": {
+        "world": "60b4b8ea",
+        "save": "faed6476"
+      }
+    }
   },
   "frames": {
-    "bodhi": { "world": "d99b658b", "save": "5c0545ab" }
+    "bodhi": {
+      "world": "d99b658b",
+      "save": "5c0545ab"
+    }
+  },
+  "scenarios": {
+    "_doc": "End state of each ownership scenario in tests/game/scenarios.test.ts (bodhi, 64x64), recorded from the PRE-MOVE tree (e2a8f5b2, before createGame) on the reference wiring. Both the reference and createGame must land here \u2014 a live reference run alone can't catch a rule changed inside a moved src/app module. NEVER re-pin.",
+    "mourn": {
+      "world": "29cfa8d4",
+      "save": "95cc3075"
+    },
+    "grant": {
+      "world": "29cfa8d4",
+      "save": "2c8ccab6"
+    },
+    "built": {
+      "world": "20d25ed2",
+      "save": "395adf1d"
+    },
+    "schools": {
+      "world": "dbbf3a39",
+      "save": "0c1171d0"
+    },
+    "plant": {
+      "world": "c27a1509",
+      "save": "8dd81633"
+    },
+    "displace": {
+      "world": "29cfa8d4",
+      "save": "39370e27"
+    }
   }
 }
