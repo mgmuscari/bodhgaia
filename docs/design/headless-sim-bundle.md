@@ -1,6 +1,6 @@
 # Headless sim bundle + change feed
 
-**Status:** DRAFT · **Weight:** design · **Test command:** `npx vitest run && npm run typecheck && npm run build:headless`
+**Status:** PHASE A BUILT (review: `docs/reviews/headless-sim-bundle.md`) · **Weight:** design · **Test command:** `npx vitest run && npm run typecheck && npm run build:headless`
 
 For the native visionOS port (`bodhgaia-vision`, RealityKit, run on Maddy's own headset). The TS sim runs in a
 JavaScriptCore `JSContext` there, with no JIT. This repo ships the sim as one JS file and defines the contract
@@ -104,7 +104,9 @@ contract(): string                             // JSON, once at boot: BRIDGE_VER
 | `chunks` | `Int32Array` | dirty chunk indices (16×16 tiles, row-major chunk grid) |
 | `tiles` | `Uint16Array` | per dirty chunk, 256 tiles × stride 7: `elev` (quantized 0..1023), `water`, `landCover`, `built`, `deck`, `crossing`, `parcel`. `crossing` was added in build: a street over a highway or track writes only that layer |
 | `powered` | `Int32Array` | the powered anchor tiles, filled only on feeds after a power event and empty otherwise (blackouts, unpowered markers) |
-| `agents` | `Float32Array` | stride 5: `x, y, hx, hy, kind`. Kind codes from `contract()`, covering every mover the web draws |
+| `agents` | `Float32Array` | stride 4: `x, y, hx, hy` (posed as the web poses them) |
+| `agentKinds` | `Uint16Array` | parallel kind codes from `contract()`, covering every mover the web draws (16 in v1) |
+| `props` | `Float32Array` | stride 4: `x, y, w, h`, with parallel kinds: stalls, the collapsed and the fallen, memorials, piles, fires. `RENDER_COVERAGE` pins that every field the renderer reads is classified |
 | `agentIds` | `Uint32Array` | parallel ids (Float32 is exact only to 2^24) |
 | `agentCount` | number | rows in `agents` |
 | `events` | string | JSON of `drainEvents()`: small, rare, fine as JSON |
