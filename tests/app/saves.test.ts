@@ -11,7 +11,7 @@ import { DEFAULT_LEVERS } from '../../src/economy/run';
 import { createAmbientState } from '../../src/live/types';
 import { createRng } from '../../src/engine/rng';
 import { CURRENT, type SlotInfo } from '../../src/save/store';
-import type { SaveV1, GameParts } from '../../src/save/snapshot';
+import { captureGame, type SaveV1, type GameParts } from '../../src/save/snapshot';
 import type { SavesPanelDeps } from '../../src/ui/savesPanel';
 import { panelVisibility } from '../../src/ui/panelHandle';
 
@@ -84,7 +84,7 @@ function setup() {
   const warnings: unknown[] = [];
   let clock = 1000;
   const saves = createSaves({
-    parts: () => parts,
+    capture: (savedAt) => captureGame({ ...parts, savedAt }),
     store: mem.store,
     lifecycle: { document: doc, window: win },
     mountPanel: (a) => {

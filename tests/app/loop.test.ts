@@ -96,17 +96,15 @@ function frameSetup(opts: { liveOn?: boolean; gpu?: boolean; hidden?: boolean; c
     renderAgents: () => log.push('gpu.agents'),
   };
   const ctx: FrameCtx = {
-    start: 1000,
-    power: { maybeResolveHour: () => (log.push('hour'), false) },
-    economy: { advance: () => log.push('econ') },
-    sim: {
-      advance: (dt) => log.push(`sim:${dt}`),
+    game: {
+      advance: (now, live) => log.push(`advance:${now}${live ? '' : ':hidden'}`),
       takeChanged: () => {
         const c = changed;
         changed = false;
         return c;
       },
     },
+    drain: () => log.push('drain'),
     view: {
       renderer: {
         refreshLiveMarks: () => log.push('refreshLiveMarks'),
@@ -130,7 +128,7 @@ function frameSetup(opts: { liveOn?: boolean; gpu?: boolean; hidden?: boolean; c
         dirty = false;
       },
     },
-    live: { on: opts.liveOn ?? true, step: () => log.push('live.step'), state: { pollution: null, wind: null } as never },
+    live: { on: opts.liveOn ?? true, state: { pollution: null, wind: null } as never },
     world: {} as never,
     hidden: () => opts.hidden ?? false,
     syncDock: () => log.push('syncDock'),
@@ -141,14 +139,14 @@ function frameSetup(opts: { liveOn?: boolean; gpu?: boolean; hidden?: boolean; c
 let lastCtx: FrameCtx | null = null;
 
 describe('createFrame', () => {
-  it('steps the clocks in order, then composites the live frame (base refresh on the 2 s cadence)', () => {
+  it('advances the game, drains its events, then composites the live frame (base refresh on the 2 s cadence)', () => {
     const h = frameSetup();
     h.frame(1016);
-    expect(h.log).toEqual(['hour', 'econ', 'sim:16', 'live.step', 'renderFrame']); // the cadence clock starts at 0
+    expect(h.log).toEqual(['advance:1016', 'drain', 'renderFrame']); // the cadence clock starts at 0
     expect(h.isDirty()).toBe(false);
     h.log.length = 0;
     h.frame(2032);
-    expect(h.log).toEqual(['hour', 'econ', 'sim:1016', 'refreshLiveMarks', 'live.step', 'renderFrame']);
+    expect(h.log).toEqual(['advance:2032', 'drain', 'refreshLiveMarks', 'renderFrame']);
     h.log.length = 0;
     h.frame(3100);
     expect(h.log).not.toContain('refreshLiveMarks'); // inside 2 s of the last refresh
@@ -165,10 +163,11 @@ describe('createFrame', () => {
     expect(h.log).not.toContain('render');
   });
 
-  it('with a hidden tab the live layer does not step', () => {
+  it('with a hidden tab the game advances without its live step, and nothing composites the live frame', () => {
     const h = frameSetup({ hidden: true });
     h.frame(1016);
-    expect(h.log).not.toContain('live.step');
+    expect(h.log[0]).toBe('advance:1016:hidden');
+    expect(h.log).not.toContain('renderFrame');
   });
 
   it('drives the GPU passes every frame when mounted — agent light only with life on; the smog always (Maddy 2026-10-08: with life off it froze and stopped following the map)', () => {
@@ -258,7 +257,8 @@ describe('the frame profiler', () => {
     const profiled = frameSetupWith(prof);
     profiled(1016);
     const r = prof.report();
-    for (const k of ['econ', 'sim', 'live', 'render2d', 'gpuMap', 'gpuGlow', 'smog']) expect(r[k], k).toBeGreaterThan(0);
+    // the game's own phases (power, econ, sim, live) are timed inside it: tests/game/core.test.ts
+    for (const k of ['events', 'render2d', 'gpuMap', 'gpuGlow', 'smog']) expect(r[k], k).toBeGreaterThan(0);
   });
 });
 

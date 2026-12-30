@@ -5,7 +5,7 @@
 // Loading a slot or starting a new city reloads the page through the store; autosave is blanked FIRST so a
 // last autosave (the pagehide of that very reload) can never overwrite the slot being loaded.
 
-import { captureGame, type GameParts, type SaveV1 } from '../save/snapshot';
+import type { SaveV1 } from '../save/snapshot';
 import * as browserStore from '../save/store';
 import { CURRENT, type SlotInfo } from '../save/store';
 import type { SavesPanelDeps } from '../ui/savesPanel';
@@ -28,8 +28,8 @@ export interface SaveStore {
 }
 
 export interface SavesDeps {
-  /** The running game's parts, read at capture time (the economy run and the tick are replaced as it plays). */
-  parts: () => Omit<GameParts, 'savedAt'>;
+  /** Capture the running game, stamped `savedAt` (src/game: Game.capture with the camera). */
+  capture: (savedAt: number) => SaveV1;
   /** Where the tab's lifecycle events arrive (document: visibilitychange; window: pagehide). */
   lifecycle: { document: EventTarget & { readonly hidden: boolean }; window: EventTarget };
   /** Mount the Saves window over these actions. */
@@ -56,7 +56,7 @@ export function createSaves(deps: SavesDeps): SavesController {
   const now = deps.now ?? Date.now;
   const warn = deps.warn ?? ((...a: unknown[]) => console.warn(...a));
 
-  const captureNow = (): SaveV1 => captureGame({ ...deps.parts(), savedAt: now() });
+  const captureNow = (): SaveV1 => deps.capture(now());
 
   let saving = false;
   let blanked = false; // a load / new city is underway: the slot being loaded must not be overwritten

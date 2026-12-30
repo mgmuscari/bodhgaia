@@ -22,6 +22,7 @@ import { travelModes } from '../live/stats';
 import { displaceFromHomes } from '../live/fields/occupancy';
 import { neighborhoodVoice } from '../civic/voice';
 import { historyPct, type CityMode } from '../engine/mode';
+import { ZoneType, zoneTypeOf } from '../engine/zone';
 import { createRng } from '../engine/rng';
 import { cityName } from '../engine/names';
 import { captureGame, type SaveV1 } from '../save/snapshot';
@@ -98,6 +99,16 @@ export interface Game {
   capture(opts?: { camera?: { x: number; y: number; zoom: number }; savedAt?: number }): SaveV1;
   /** The events since the last drain. */
   drainEvents(): GameEvent[];
+  /** True once after any sim tick ran since the last call (the dock re-syncs affordability per tick), then false. */
+  takeChanged(): boolean;
+}
+
+/** How many homes (residential parcels) a seed's city starts with — the seed chooser's measure of a first city. */
+export function cityHomes(seed: string, size: { width: number; height: number }, mode?: CityMode): number {
+  const { parcels } = createCity({ seed, size, save: null, mode }).world;
+  let homes = 0;
+  for (const i of parcels.aliveIndices()) if (zoneTypeOf(parcels.kindAt(i)) === ZoneType.Residential) homes++;
+  return homes;
 }
 
 export function createGame(deps: GameDeps): Game {
@@ -293,6 +304,7 @@ export function createGame(deps: GameDeps): Game {
         mode,
       });
     },
+    takeChanged: () => sim.takeChanged(),
     drainEvents() {
       const out = queue;
       queue = [];

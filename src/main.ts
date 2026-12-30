@@ -4,7 +4,6 @@
 // file only says what talks to what. All DOM access is guarded so this module stays safe to import headless.
 
 import { createRng } from './engine/rng';
-import { cityName } from './engine/names';
 import { installUiTheme } from './ui/uiTheme';
 import { attachInput } from './ui/input';
 import { mountPulseDock } from './ui/pulseDock';
@@ -16,31 +15,26 @@ import { sampleRestoration } from './ui/restorationContent';
 import { wellbeing } from './tech/effort';
 import type { SaveV1 } from './save/snapshot';
 import { CURRENT, readSlot } from './save/store';
-import { createCity } from './app/city';
+import { createGame, cityHomes, type GameEvent } from './game/game';
+import { bindGameClock } from './ui/gameTime';
 import { takePendingMode } from './save/pendingMode';
-import { disasterRatePct, historyPct } from './engine/mode';
+import { disasterRatePct } from './engine/mode';
 import { createDisasterHours } from './app/disasterHours';
 import { garbageHour } from './app/garbage';
 import { leftHome, settleCamps } from './live/camps';
 import { spawnEvictions } from './live/evictions';
 import { createSettingsController } from './app/settings';
 import { createView } from './app/view';
-import { createLive } from './app/live';
-import { createPowerController } from './app/power';
 import { installDevHandle } from './app/devHandle';
 import { mountOpeningFor } from './app/opening';
-import { createEconomyController } from './app/economy';
 import { createEventsController } from './app/events';
 import { chooseSeed, randomSeed } from './app/seed';
-import { ZoneType, zoneTypeOf } from './engine/zone';
-import { neighborhoodVoice } from './civic/voice';
-import { displaceFromHomes } from './live/fields/occupancy';
 import { createOverlayController, mountOverlayLegend } from './app/overlays';
 import { createPanelRegistry, createPulse, isPanelId, mountPanels } from './app/panels';
 import { createToolController } from './app/tools';
 import { createSaves } from './app/saves';
 import { installKeys } from './app/keys';
-import { createFrameProfile, createSimTick, createFrame, frameInterval, runFrames } from './app/loop';
+import { createFrameProfile, createFrame, frameInterval, runFrames } from './app/loop';
 import { createSound } from './app/sound';
 import { createNews } from './app/news';
 import { isPowerConsumer } from './growth/power';
@@ -76,11 +70,8 @@ import { launchesBetween } from './ui/fireworksContent';
 import { screechesBetween } from './ui/sideshowContent';
 import { PHONE_TIPS, PHONE_TIPS_VERSION, phoneTipsDue } from './ui/controlsContent';
 import { GAME_VERSION } from './ui/creditsContent';
-import { travelModes } from './live/stats';
-import { createHealthController } from './app/health';
 import { foodHour } from './live/food';
 import { createFollow } from './app/follow';
-import { learningLift, learningNear, stepLearning } from './live/school';
 
 
 export function main(save: SaveV1 | null = null): void {
@@ -104,20 +95,30 @@ export function main(save: SaveV1 | null = null): void {
   const mapSize = { width: size.mapWidth, height: size.mapHeight };
   // A new city's mode (difficulty, sandbox): what New city chose, read once (save/pendingMode.ts); a save brings its own.
   const newMode = save ? undefined : takePendingMode();
-  const homesOf = (s: string): number => {
-    const parcels = createCity({ seed: s, size: mapSize, save: null, mode: newMode }).world.parcels;
-    let homes = 0;
-    for (const i of parcels.aliveIndices()) if (zoneTypeOf(parcels.kindAt(i)) === ZoneType.Residential) homes++;
-    return homes;
-  };
-  const citySeed = params.get('seed') ?? (save ? save.seed : chooseSeed(() => randomSeed(), homesOf));
-  const city = createCity({ seed: citySeed, size: mapSize, save, mode: newMode });
-  const { seed, world, tech, civic, mode, sim: deps } = city;
+  const citySeed = params.get('seed') ?? (save ? save.seed : chooseSeed(() => randomSeed(), (s) => cityHomes(s, mapSize, newMode)));
 
   // The opening is up unless `?nointro=1` or a resumed city; while it is, the key table swallows every game key.
   let openingUp = params.get('nointro') !== '1' && !save;
-  // A new city opens at night (bodhgaia-opening.md): set the clock before power and the economy read it.
-  if (openingUp) setGameHour(OPENING_TIMING.startHour);
+  // DEV: time each phase of the frame (window.bodhgaia.prof()) — stripped from the release build
+  const frameProfile = import.meta.env.DEV ? createFrameProfile() : undefined;
+
+  // The game (src/game): every rule — the city, the live layer, the grid, the economy, neighbourhood health, the
+  // sim tick, the live events' costs, the tool path. The web is its host: it draws, listens and saves. A new city
+  // opens at night (bodhgaia-opening.md), so the game's clock starts there; the ui reads that clock (bindGameClock).
+  const game = createGame({
+    seed: citySeed,
+    size: mapSize,
+    save,
+    mode: newMode,
+    caps: settings.current().live,
+    startMs: performance.now(),
+    startHour: openingUp ? OPENING_TIMING.startHour : undefined,
+    wallNow: () => performance.now(), // the live clock restarts from now (turned on, a tab back)
+    prof: frameProfile,
+  });
+  bindGameClock(game.clock);
+  const { city, live, power, economy, health } = game;
+  const { seed, world, tech, civic, mode, sim: deps } = city;
 
   const view = createView({ canvas, map: world.map, camera: save?.camera, mode: settings.current().renderer });
   if (!save?.camera) {
@@ -125,25 +126,6 @@ export function main(save: SaveV1 | null = null): void {
     view.camera.centerOn(f.x, f.y, view.camera.zoom);
   }
   const { camera, renderer, markDirty, markPreviewDirty } = view;
-  const live = createLive({
-    seed,
-    map: world.map,
-    parcels: world.parcels,
-    caps: settings.current().live,
-    saved: save?.live ?? null,
-    legacyDisplaced: save?.econ.state.displaced ?? 0,
-    practices: () => tech.effects(), // the tech tree's live coefficients (Walkable Streets…)
-    hour: () => gameClock(gameSec()).hour, // exposure deaths happen at night
-    historyPct: historyPct(mode), // the difficulty's history: how many were displaced before the player came
-  });
-  const power = createPowerController({
-    map: world.map,
-    parcels: world.parcels,
-    publish: (a) => renderer.setPowerGrid(a),
-    practices: () => tech.effects(), // Sun and Wire, Renewable Energy, Local Grids
-    storage: new Map(save?.power?.storage ?? []), // the energy nodes' batteries
-    time: { secAt: (ms) => gameSec(ms), now: () => performance.now() },
-  });
 
   // Sound: silent until the first click or key unlocks it; listens to the city through the camera.
   const sound = createSound({
@@ -162,8 +144,6 @@ export function main(save: SaveV1 | null = null): void {
   sound.applySettings(settings.current().audio);
   let deniedAt = 0; // a refused drag would repeat per tile — one 'no' per gesture is enough
 
-  // DEV: time each phase of the frame (window.bodhgaia.prof()) — stripped from the release build
-  const frameProfile = import.meta.env.DEV ? createFrameProfile() : undefined;
   if (import.meta.env.DEV) {
     installDevHandle({
       prof: () => frameProfile!.report(),
@@ -176,76 +156,6 @@ export function main(save: SaveV1 | null = null): void {
       gpu: { isOn: () => view.gpu() !== null, mount: view.mountGpu, unmount: view.unmountGpu },
     });
   }
-
-  const economy = createEconomyController({
-    sandbox: mode.sandbox, // never short of money or effort
-    time: { secAt: (ms) => gameSec(ms), now: () => performance.now() },
-    map: world.map,
-    parcels: world.parcels,
-    tech,
-    civic,
-    sim: deps,
-    live: live.state,
-    powerGrid: power.grid,
-    modes: () => travelModes(live.state), // how people get around, for the indicators
-    jobsLift: () => {
-      let w = 0;
-      let sum = 0;
-      for (const h of live.state.households ?? []) {
-        const occ = live.state.occupancy.get(world.map.idx(h.x, h.y)) ?? 0;
-        w += occ;
-        sum += occ * learningLift(learningNear(live.state, world.map, h.x, h.y));
-      }
-      return w > 0 ? sum / w : 1;
-    },
-    initial: save?.econ ?? null,
-    // tenant organising protects homes; rent's displaced leave real homes into the unhoused (rehoming.md)
-    voiceAt: (t) => neighborhoodVoice(civic, deps.partition, t),
-    displace: (amount, protectionAt) => displaceFromHomes(live.state, world.map, amount, protectionAt),
-    autosave: () => saves.autosave(), // read at call time (loading a slot blanks autosave first)
-    built: () => {
-      // a construction site became its building: it may draw or make power, and the base must show it
-      power.recompute();
-      live.recomputePlantEmitters();
-      markDirty();
-    },
-    ui: {
-      practiceGranted: (id) => {
-        lessons.offer(id); // its mechanic's lesson, the first time (plays when the screen is free)
-        if (power.recompute()) markDirty(); // a power practice (Sun and Wire, Renewables, Local Grids) acts now, not next hour
-        sound.sfx.unlock();
-        news.push('A new practice takes root in the city');
-        tools.afterEffortChange();
-        toolbar.flash();
-        panels.get('tech').refresh();
-      },
-      hourRefreshed: (reliefNow) => {
-        toolbar.refresh();
-        panels.get('tech').refresh(); // projects advanced (no-op while the panel is closed)
-        panels.get('budget').refresh();
-        if (reliefNow) {
-          panels.get('budget').open(); // the grant and its strings, shown as they arrive
-          sound.sfx.relief();
-          news.push('A relief grant arrives — with outside oversight');
-        }
-      },
-      pulse: () => pulse.refresh(),
-    },
-  });
-
-  // Neighbourhood health (interdependence §1): recomputed on the civic cadence; the overlay, inspect and events read it.
-  const health = createHealthController({
-    map: world.map,
-    parcels: world.parcels,
-    civic: deps.civic,
-    partition: () => deps.partition,
-    occupancyAt: (t) => live.state.occupancy.get(t),
-    coverage: () => live.state.coverage,
-    foodAccess: () => live.state.foodAccess,
-    jobsLiftAt: (x, y) => learningLift(learningNear(live.state, world.map, x, y)),
-    stepLearning: () => stepLearning(live.state, world.map),
-  });
-  health.recompute();
 
   // Created BEFORE the dock mounts: the dock reads the overlay and the panel flags at mount (the registry reports
   // every panel closed until attach()).
@@ -297,13 +207,7 @@ export function main(save: SaveV1 | null = null): void {
     inspect: (info, tx, ty) =>
       follow.pick(tx, ty) ??
       inspectReadout(info, tx, ty, world, live.state, power.grid().poweredAnchors, power.grid().storage, health.at(world.map.idx(tx, ty))?.health),
-    siteLaid: (site) => economy.startBuild(site), // a commons work rises as the commons pays for it
-    placed: () => {
-      power.recompute(); // a new plant lights its district
-      live.recomputePlantEmitters(); // a placed/bulldozed dirty plant changes the smog sources
-    },
-    // credit the anchor tile's neighborhood from the LIVE partition (id 0 = none: a safe no-op)
-    repaired: (tx, ty) => deps.civic.recordRepair(deps.partition.tileToNeighborhood[world.map.idx(tx, ty)] ?? 0, sim.tick()),
+    apply: (id, tx, ty) => game.applyTool(id, tx, ty), // the game's one tool path
     feedback: {
       selected: () => sound.sfx.toolSelect(),
       applied: (def) => (def.id === 'bulldoze' ? sound.sfx.bulldoze() : sound.sfx.place(placeCategoryOf(def.kind))),
@@ -384,26 +288,8 @@ export function main(save: SaveV1 | null = null): void {
     },
     show: (items) => toolbar.setNews(items),
   });
-  {
-    const u = Math.round(live.state.unhoused);
-    if (u > 0) news.push(`${u} residents are without a home`); // the inherited crisis, from the first frame
-  }
-
-  const cityTitle = save?.name ?? cityName(createRng(seed).fork('city-name'));
   const saves = createSaves({
-    parts: () => ({
-      seed,
-      name: cityTitle,
-      world,
-      tech,
-      civic,
-      econ: economy.run(),
-      live: live.state,
-      power: { storage: power.grid().storage },
-      tick: sim.tick(),
-      camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
-      mode,
-    }),
+    capture: (savedAt) => game.capture({ camera: { x: camera.x, y: camera.y, zoom: camera.zoom }, savedAt }),
     lifecycle: { document, window },
     mountPanel: (actions) => mountSavesPanel(document.body, actions),
     onToggle: () => toolbar.refreshMeta(),
@@ -428,7 +314,6 @@ export function main(save: SaveV1 | null = null): void {
 
   // The two clocks: the fixed-tick sim (a resumed game keeps its clock — repair rings are stamped in ticks) and
   // the rAF frame (the live layer steps on its own clock inside it).
-  const sim = createSimTick({ sim: deps, startTick: save?.tick ?? 0, power, live, overlays, health, pulse, restore: () => mounted.restore, markDirty });
   // The opening's first act — the night: epigraphs, a walk to a death, the mantra, the dawn — then the city's
   // indictment (the statistics + chronicle overlay), then play.
   // What's new (Maddy 2026-10-13): the release notes a returning player hasn't seen, once, on the first launch of a
@@ -760,10 +645,6 @@ export function main(save: SaveV1 | null = null): void {
     map: world.map,
     world,
     live: live.state,
-    civic,
-    partition: () => deps.partition,
-    mourn: (n) => economy.mourn(n),
-    news: (t) => news.push(t),
     skin: view.skin,
     cctvOn: () => !night?.active() && !tutorial?.active(), // the opening's camera is its own
     goTo: (x, y, zoom) => {
@@ -778,12 +659,57 @@ export function main(save: SaveV1 | null = null): void {
     },
   });
   let lastFireworkAt = performance.now();
+  // The host's side of the game's events: everything already happened in the game; here the web shows it.
+  const onGameEvent = (e: GameEvent): void => {
+    switch (e.kind) {
+      case 'news':
+        return news.push(e.text);
+      case 'dirty':
+        return markDirty();
+      case 'power':
+        return renderer.setPowerGrid(power.grid().poweredAnchors);
+      case 'simTick':
+        overlays.onSimTick({ ecoTicked: e.eco, civicTicked: e.civic }); // the active overlay's source ticked
+        if (e.civic) {
+          pulse.tick();
+          mounted.restore.refresh(); // the Restoration readout samples the live metrics (no-op while closed)
+        }
+        return;
+      case 'practiceGranted':
+        lessons.offer(e.id); // its mechanic's lesson, the first time (plays when the screen is free)
+        sound.sfx.unlock();
+        tools.afterEffortChange();
+        toolbar.flash();
+        panels.get('tech').refresh();
+        return;
+      case 'hour':
+        toolbar.refresh();
+        panels.get('tech').refresh(); // projects advanced (no-op while the panel is closed)
+        panels.get('budget').refresh();
+        if (e.relief) {
+          panels.get('budget').open(); // the grant and its strings, shown as they arrive
+          sound.sfx.relief();
+        }
+        return;
+      case 'pulse':
+        return pulse.refresh();
+      case 'autosave':
+        return saves.autosave(); // read at call time (loading a slot blanks autosave first)
+      case 'live':
+        return; // batched below for the CCTV inset (their costs ran in the game)
+    }
+  };
+  const drain = (now: number): void => {
+    const drained = game.drainEvents();
+    for (const e of drained) onGameEvent(e);
+    const seen = drained.flatMap((e) => (e.kind === 'live' ? [e.event] : []));
+    if (seen.length > 0) events.push(seen, now);
+  };
+  drain(performance.now()); // the first grid publish and the inherited crisis, before the first paint
   const frame = createFrame({
     prof: frameProfile,
-    start: performance.now(),
-    power,
-    economy,
-    sim,
+    game,
+    drain,
     view,
     live,
     world,

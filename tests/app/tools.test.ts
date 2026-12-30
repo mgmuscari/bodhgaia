@@ -5,8 +5,7 @@ import { GameMap } from '../../src/engine/map';
 import { ParcelStore, BuiltKind, placeParcel, placeTransport } from '../../src/engine/fabric';
 import { createTechState } from '../../src/tech/state';
 import { TECH_TREE } from '../../src/tech/tree';
-import { availableTools, type Wallet } from '../../src/tools/tools';
-import { isRepairTool } from '../../src/ui/repairTools';
+import { applyTool, availableTools, pricedTool, toolDef, type Wallet } from '../../src/tools/tools';
 import type { ToolbarDeps, ToolbarHandle } from '../../src/ui/toolbar';
 import type { MetaButton } from '../../src/ui/dockContent';
 import type { CompositeState } from '../../src/ui/overlayRegistry';
@@ -63,8 +62,12 @@ function setup(opts: { funds?: number; effort?: number; mode?: CityMode } = {}) 
       refreshHeader: () => log.push('tech.header'),
     }),
     inspect: (info, tx, ty) => `${info} @${tx},${ty}`,
-    placed: () => log.push('placed'),
-    repaired: (tx, ty) => log.push(`repaired:${tx},${ty}`),
+    // the game's tool path (Game.applyTool), as far as the controller sees it: priced, charged, applied
+    apply: (id, tx, ty) => {
+      const r = applyTool(world, tech, pricedTool(toolDef(id)!, opts.mode), tx, ty, wallet);
+      if (r.ok && id !== 'inspect') log.push('placed');
+      return r;
+    },
     mode: opts.mode,
   };
   const tools = createToolController(deps);
@@ -289,18 +292,7 @@ describe('createToolController: preview / apply', () => {
     h.tools.applyAt(3, 6); // open land: nothing to bulldoze
     expect(h.log).toEqual([]);
   });
-
-  it('a repair-classified placement credits its tile; other placements do not', () => {
-    const h = setup();
-    for (const n of TECH_TREE) h.tech.grant(n.id); // every practice → every tool on the palette
-    const repair = availableTools(h.tech).find((t) => isRepairTool(t) && t.id.startsWith('build-'))!;
-    expect(repair).toBeDefined();
-    h.mount().onSelect(repair.id);
-    h.log.length = 0;
-    for (let y = 3; y < 8 && !h.log.includes('placed'); y++) for (let x = 0; x < 16 && !h.log.includes('placed'); x++) h.tools.applyAt(x, y);
-    const at = h.log.findIndex((l) => l.startsWith('repaired:'));
-    expect(at).toBeGreaterThan(h.log.indexOf('previewDirty')); // after the re-tint, as before the move
-  });
+  // (repair forwarding moved to the game's tool path: tests/game/core.test.ts)
 });
 
 describe('createToolController: the sim-gated dock sync', () => {

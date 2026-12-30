@@ -1,12 +1,12 @@
-// App shell: the live event feed's host (bodhgaia-opening.md). Each frame it drains the live layer's events —
-// deaths, arrests (disasters later) — and acts on them: a death is mourned (the city's approval, goodwill and
-// effort; the neighbourhood's belonging; grief in the homes nearby; a line in the news), and every event is
-// queued for the CCTV inset in the lower right, which shows it for a few seconds at the closest zoom that fits.
+// App shell: the live event feed's host (bodhgaia-opening.md). The game (src/game) runs each live event's costs —
+// a death mourned, an eviction's belonging, the news — and hands the host the events; every one is queued here for
+// the CCTV inset in the lower right, which shows it for a few seconds at the closest zoom that fits.
 
 import { renderScale } from '../ui/layout';
 import { touchScreen } from '../ui/touch';
 import type { WorldState } from '../worldgen/pipeline';
-import type { LiveEvent } from '../live/types';
+import type { GameMap } from '../engine/map';
+import type { AmbientState, LiveEvent } from '../live/types';
 import { CctvQueue, CCTV_W, CCTV_H, cctvFrame, cctvLabel, cctvGoTo } from '../ui/cctvContent';
 import { Camera } from '../ui/camera';
 import { Renderer } from '../ui/renderer';
@@ -17,10 +17,12 @@ import { gameSec } from '../ui/gameTime';
 import type { GpuRenderer } from '../ui/gpuRenderer';
 import type { SmogOverlay } from '../ui/smogOverlay';
 
+// The costs moved to the game (src/game/liveCosts.ts); re-exported for their existing callers.
 export { DEATH_BELONGING, EVICTION_BELONGING, handleEvents, type EventCostDeps } from '../game/liveCosts';
-import { handleEvents, type EventCostDeps } from '../game/liveCosts';
 
-export interface EventsDeps extends EventCostDeps {
+export interface EventsDeps {
+  map: GameMap;
+  live: AmbientState;
   world: WorldState;
   skin: SkinImages;
   /** The main view's power grid, mirrored so the feed shows the same lit/dark blocks. */
@@ -42,14 +44,15 @@ export interface EventsDeps extends EventCostDeps {
 }
 
 export interface EventsController {
-  /** Drain the feed and draw the inset (call once per frame, after the main render). */
+  /** Queue the game's drained live events for the inset (their costs already ran in the game). */
+  push(events: readonly LiveEvent[], now: number): void;
+  /** Draw the inset (call once per frame, after the main render). */
   frame(now: number): void;
   /** The inset's GPU viewport (call after the main GPU map, glow and smog). */
   gpuPass(now: number): void;
 }
 
 export function createEventsController(deps: EventsDeps): EventsController {
-  deps.live.events = []; // start collecting
   const queue = new CctvQueue();
   const cctv = mountCctv(document.body);
   // Going there: the main view frames the event, marks it with the feed's reticle, and the feed steps aside — it would
@@ -89,12 +92,10 @@ export function createEventsController(deps: EventsDeps): EventsController {
   };
 
   return {
+    push(events, now) {
+      if (events.length > 0 && deps.cctvOn?.() !== false) queue.push([...events], now); // the opening's own death isn't replayed after
+    },
     frame(now) {
-      const events = deps.live.events!.splice(0);
-      if (events.length > 0) {
-        handleEvents(events, deps);
-        if (deps.cctvOn?.() !== false) queue.push(events, now); // the opening's own death isn't replayed after
-      }
       const ev = deps.cctvOn?.() === false ? null : queue.current(now);
       if (!ev) return close();
       if (!renderer) {

@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/game/game';
-import { hashWorld } from '../../src/engine/fabric';
+import { hashWorld, BuiltKind } from '../../src/engine/fabric';
+import { availableTools } from '../../src/tools/tools';
+import { isRepairTool } from '../../src/ui/repairTools';
+import { TECH_TREE } from '../../src/tech/tree';
+import { createGame as mk, cityHomes } from '../../src/game/game';
+import type { CityMode } from '../../src/engine/mode';
+import { ZoneType, zoneTypeOf } from '../../src/engine/zone';
+import { createFrameProfile } from '../../src/app/loop';
 import { saveDigest } from '../../src/save/snapshot';
 import { frameTimes } from './reference';
 import fixture from './fixtures/hash120.json';
@@ -82,6 +89,67 @@ describe('createGame: the host-facing surface', () => {
     const b = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: a.capture(), caps: {} });
     expect(b.tick).toBe(76);
     expect(b.capture().tick).toBe(76);
+  });
+
+  it("the tool path credits a repair to its tile's neighbourhood, stamped with the tick", () => {
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    for (const n of TECH_TREE) g.city.tech.grant(n.id);
+    g.economy.wallet.funds = 10_000_000;
+    g.city.tech.effort = 100_000;
+    g.stepSim(33);
+    const repair = availableTools(g.city.tech).find((t) => isRepairTool(t) && t.id.startsWith('build-'))!;
+    const rings = () => g.city.civic.exportCells().map((c) => c.ring.join(','));
+    const before = rings();
+    let at: { x: number; y: number } | null = null;
+    const part = g.city.sim.partition.tileToNeighborhood;
+    for (let y = 2; y < 60 && !at; y++) for (let x = 2; x < 60 && !at; x++) if ((part[g.city.world.map.idx(x, y)] ?? 0) > 0 && g.applyTool(repair.id, x, y).ok) at = { x, y };
+    expect(at).not.toBeNull();
+    const hood = part[g.city.world.map.idx(at!.x, at!.y)]!;
+    expect(hood).toBeGreaterThan(0);
+    expect(g.city.civic.exportCells()[hood - 1]!.ring).toContain(32);
+    const after = rings();
+    expect(after.filter((r, i) => r !== before[i])).toHaveLength(1);
+  });
+
+  it('prices every tool by the city mode: hard costs more than standard, gentle less', () => {
+    const spent = (mode?: CityMode): number => {
+      const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, mode });
+      g.economy.wallet.funds = 1_000_000;
+      const before = g.economy.wallet.funds;
+      for (let y = 2; y < 60; y++) for (let x = 2; x < 60; x++) if (g.applyTool(`build-${BuiltKind.RoadStreet}`, x, y).ok) return before - g.economy.wallet.funds;
+      throw new Error('no street placed');
+    };
+    const standard = spent();
+    expect(standard).toBeGreaterThan(0);
+    expect(spent({ difficulty: 'hard', sandbox: false })).toBeGreaterThan(standard);
+    expect(spent({ difficulty: 'gentle', sandbox: false })).toBeLessThan(standard);
+  });
+
+  it('takeChanged reports once after ANY sim tick (the dock tracks effort per tick, not per cadence)', () => {
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    expect(g.takeChanged()).toBe(false);
+    g.stepSim(1); // tick 0: no cadence, no simTick event
+    expect(g.drainEvents().some((e) => e.kind === 'simTick')).toBe(false);
+    expect(g.takeChanged()).toBe(true);
+    expect(g.takeChanged()).toBe(false);
+  });
+
+  it('cityHomes counts the residential parcels a seed generates (the seed chooser)', () => {
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const homes = cityHomes('bodhi', { width: 64, height: 64 });
+    expect(homes).toBeGreaterThan(0);
+    const parcels = g.city.world.parcels;
+    expect(homes).toBe(parcels.aliveIndices().filter((i) => zoneTypeOf(parcels.kindAt(i)) === ZoneType.Residential).length);
+  });
+
+  it('a game given a profiler times its own phases of an advance', () => {
+    let t = 0;
+    const prof = createFrameProfile(() => (t += 1), 8);
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, prof });
+    g.advance(1000 / 30);
+    prof.endFrame();
+    const r = prof.report();
+    for (const k of ['power', 'econ', 'sim', 'live']) expect(r[k], k).toBeGreaterThan(0);
   });
 
   it('an unknown tool is refused without touching the world', () => {

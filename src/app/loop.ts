@@ -1,9 +1,7 @@
-// App shell: the two clocks. The SIM is a fixed-tick loop (simTick: effort every tick, ecology / civic on their
-// cadences) plus the civic-cadence seams the shell owns; the FRAME is the requestAnimationFrame body that steps
-// the in-game hour, the economy and the sim, then paints (CPU composite → GPU map → GPU glow → GPU smog) and
-// runs the sim-gated dock sync. The live layer keeps its OWN clock (live.step) — never folded into the sim's.
+// App shell: the FRAME — the requestAnimationFrame body. It advances the game (src/game: the power hour, the economy
+// hour, the fixed-tick sim, and the live layer on its OWN clock), lets the host act on the game's events, then paints
+// (CPU composite → GPU map → GPU glow → GPU smog) and runs the sim-gated dock sync.
 
-import type { SimTicker } from '../game/simTick';
 import type { Camera } from '../ui/camera';
 import { gameSec } from '../ui/gameTime';
 import type { Renderer } from '../ui/renderer';
@@ -34,13 +32,12 @@ export interface FrameView {
 }
 
 export interface FrameCtx {
-  /** performance.now() when the loop starts — the sim's first dt is measured from it. */
-  start: number;
-  power: { maybeResolveHour(now: number): boolean };
-  economy: { advance(now: number): void };
-  sim: Pick<SimTicker, 'advance' | 'takeChanged'>;
+  /** The game (src/game): every clock advanced to `now` — the live step only iff `live` (the tab is showing). */
+  game: { advance(now: number, live: boolean): void; takeChanged(): boolean };
+  /** Act on the game's events (news, a dirty base, the grid, the CCTV feed…) — before the paint reads them. */
+  drain: (now: number) => void;
   view: FrameView & { markDirty(): void };
-  live: { readonly on: boolean; step(now: number): void; state: AmbientState };
+  live: { readonly on: boolean; state: AmbientState };
   world: WorldState;
   hidden: () => boolean;
   /** The sim-gated sync (tools.syncDock). */
@@ -99,19 +96,15 @@ export function createFrameProfile(clock: () => number = () => performance.now()
 export function createFrame(ctx: FrameCtx): (now: number) => void {
   const { view, live, world } = ctx;
   const { renderer, camera } = view;
-  let last = ctx.start;
   let lastBaseRefresh = 0;
   const P = ctx.prof;
   const run = <T>(name: string, fn: () => T): T => (P ? P.phase(name, fn) : fn());
   return (now) => {
-    // a new in-game hour: demand re-draws and the blackout may roll to another block
-    if (run('power', () => ctx.power.maybeResolveHour(now))) view.markDirty();
-    // the economy steps once per in-game hour (catching up a few if the tab was in the background)
-    run('econ', () => ctx.economy.advance(now));
-    // Two independent clocks (YP3): `last` drives the sim (its FixedTickLoop clamp owns catch-up); never fold
-    // the ambient dt into it.
-    run('sim', () => ctx.sim.advance(now - last));
-    last = now;
+    // the power hour, the economy hour, the sim, and — with life on and the tab showing — the live step (the game
+    // times its own phases); then the host acts on what it reported, before anything paints
+    const showing = live.on && !ctx.hidden();
+    ctx.game.advance(now, !ctx.hidden());
+    run('events', () => ctx.drain(now));
     // Wear/junk/tents/murk are baked into the cached base (under the agents); refresh them on a slow cadence so
     // newly-worn ground + encampments appear even with a static camera (they evolve over many seconds). Only the
     // tiles whose mark changed are re-drawn (and re-uploaded to the GPU).
@@ -120,10 +113,9 @@ export function createFrame(ctx: FrameCtx): (now: number) => void {
       renderer.refreshLiveMarks();
     }
     const gpu = view.gpu();
-    if (live.on && !ctx.hidden()) {
-      // Continuous ambient path: step the ambient sim on its OWN clock (its clamp owns catch-up), then
-      // composite + sprites. The base rebuilds inside renderFrame iff invalidated, so this stays cheap.
-      run('live', () => live.step(now));
+    if (showing) {
+      // Continuous ambient path (the live layer stepped inside the game's advance): composite + sprites. The base
+      // rebuilds inside renderFrame iff invalidated, so this stays cheap.
       run('render2d', () => renderer.renderFrame(world, camera, live.state));
       view.clean();
       run('cctv', () => ctx.afterRender?.(now));
@@ -147,7 +139,7 @@ export function createFrame(ctx: FrameCtx): (now: number) => void {
     if (smog) run('smog', () => smog.render(camera, w, h, now / 1000, live.state.pollution, live.state.wind, live.state.toxic));
     run('cctv', () => ctx.afterGpu?.(now));
     // Sim-gated (Y5): re-derive the dock/panel signatures ONLY when a sim tick has run since the last sync.
-    if (ctx.sim.takeChanged()) run('dock', () => ctx.syncDock());
+    if (ctx.game.takeChanged()) run('dock', () => ctx.syncDock());
     P?.endFrame();
   };
 }

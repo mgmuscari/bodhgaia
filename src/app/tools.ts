@@ -13,10 +13,9 @@ import type { ApplyResult } from '../tools/tools';
 import { TECH_TREE } from '../tech/tree';
 import type { TechState } from '../tech/state';
 import { refusalText } from '../ui/toolbarContent';
-import { availableTools, previewTool, applyTool, toolDef, FUNDS_PER_COST, type ToolDef, type ToolId, type ToolWorld, type Wallet } from '../tools/tools';
-import { scaleCost, scaleFunds, type CityMode } from '../engine/mode';
+import { availableTools, previewTool, pricedTool, toolDef, type ToolDef, type ToolId, type ToolWorld, type Wallet } from '../tools/tools';
+import type { CityMode } from '../engine/mode';
 import { isLineTool } from '../ui/lineTools';
-import { isRepairTool } from '../ui/repairTools';
 import { toolbarRows, refreshSignature, addedIds } from '../ui/toolbarContent';
 import { buildToolMenu, categoryOf, type ToolCategory } from '../ui/toolMenuContent';
 import { branchColumns, panelSignature } from '../ui/techContent';
@@ -50,12 +49,9 @@ export interface ToolsDeps {
   techPanel: () => { isOpen(): boolean; refresh(): void; refreshHeader(): void };
   /** The inspect readout for the status line, from the pure tile readout `info`. */
   inspect: (info: string, tx: number, ty: number) => string;
-  /** A placement / bulldoze succeeded: re-derive what reads the built layer (the grid, the smog sources). */
-  placed: () => void;
-  /** A commons work was laid as a construction site: start raising it (the economy's build project). */
-  siteLaid?: (site: NonNullable<ApplyResult['site']>) => void;
-  /** A repair-classified placement succeeded at its anchor tile (the tools→civic crossing). */
-  repaired: (tx: number, ty: number) => void;
+  /** Apply a tool at (tx, ty) — the game's one tool path (Game.applyTool: the city's prices, the wallet, and on a
+   *  success the re-solved grid, the smog sources, a site's build and a repair's credit). */
+  apply: (id: ToolId, tx: number, ty: number) => ApplyResult;
   /** Feedback (sound): a tool was picked, a use succeeded, or one was refused. Optional. */
   feedback?: { selected(): void; applied(def: ToolDef): void; denied(): void };
 }
@@ -82,10 +78,7 @@ export interface ToolController {
 export function createToolController(deps: ToolsDeps): ToolController {
   const { world, tech, wallet, renderer } = deps;
   /** A tool at the city's difficulty: its cost units (effort, a site's bill) and its money price scaled. */
-  const priced = <T extends ToolDef | undefined>(d: T): T => {
-    if (!d || !deps.mode || deps.mode.difficulty === 'standard') return d;
-    return { ...d, cost: scaleCost(d.cost, deps.mode), funds: scaleFunds(d.funds ?? d.cost * FUNDS_PER_COST, deps.mode) };
-  };
+  const priced = <T extends ToolDef | undefined>(d: T): T => pricedTool(d, deps.mode);
   let selectedToolId: ToolId | null = null;
   // the open menu — a category's tools or an overlay's views (ui/dockMenu.ts); a picked tool keeps it open
   let menu: DockState['menu'] = null;
@@ -179,7 +172,7 @@ export function createToolController(deps: ToolsDeps): ToolController {
   const applyAt = (tx: number, ty: number): void => {
     const def = selectedDef();
     if (!def) return;
-    const r = applyTool(world, tech, def, tx, ty, wallet);
+    const r = deps.apply(def.id, tx, ty);
     // Inspect is free + non-mutating: its readout goes to the dock status line.
     if (def.id === 'inspect') {
       toolbar.setStatus(deps.inspect(r.info ?? '', tx, ty));
@@ -195,8 +188,6 @@ export function createToolController(deps: ToolsDeps): ToolController {
       return;
     }
     deps.feedback?.applied(def);
-    if (r.site) deps.siteLaid?.(r.site);
-    deps.placed();
     deps.markDirty(); // mutated the built/parcel layer → rebuild the cached base
     // Effort changed → dock affordability + (if open) tech-panel affordability, snapshotted (the discrete path)
     toolbar.refresh();
@@ -207,9 +198,6 @@ export function createToolController(deps: ToolsDeps): ToolController {
       snapshotPanel();
     }
     previewAt(tx, ty); // re-tint the just-touched tile
-    // Repair forwarding: a repair-classified placement credits the anchor tile's neighborhood (bulldoze is
-    // excluded by isRepairTool; multi-tile builds credit the anchor).
-    if (isRepairTool(def)) deps.repaired(tx, ty);
   };
 
   /** A line drag's tiles, each tinted by whether the tool would take there (Maddy 2026-10-21: on a phone a road was
