@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as B from '../../src/headless/index';
 import { createGame } from '../../src/game/game';
 import { createFeed, AGENT_KINDS, AGENT_STRIDE, CHUNK, TILE_STRIDE, TILE_COLUMNS } from '../../src/headless/feed';
-import { BuiltKind, isRoadKind } from '../../src/engine/fabric';
+import { BuiltKind, hashWorld, isRoadKind } from '../../src/engine/fabric';
 import { offStreet } from '../../src/live/types';
 import { trainPoses } from '../../src/live/poses';
 import { saveDigest } from '../../src/save/snapshot';
@@ -123,6 +123,41 @@ describe('the feed: re-hashed at most once per sim tick (lead: the 10 Hz lever)'
     }
     expect(seen).toBe(true);
     expect(g.ticksRun - ran).toBeLessThanOrEqual(1); // within one sim tick
+  });
+});
+
+describe('the feed gate rests on: the live layer never writes the map', () => {
+  it('300 live-only steps (10 s of life, no sim tick, no hour, no solve) leave hashWorld — every feed layer — unchanged', () => {
+    const g = newGame();
+    for (let k = 1; k <= 60; k++) g.advance((k * 1000) / 30); // a populated street first
+    const before = hashWorld(g.city.world); // map.snapshot covers elevation, water, landCover, built, deck, parcel, crossing
+    const epoch = g.mapEpoch;
+    let t = 2000;
+    for (let k = 0; k < 300; k++) g.live.step((t += 1000 / 30));
+    expect(g.live.state.cars.length + g.live.state.peds.length).toBeGreaterThan(0); // non-vacuous
+    expect(hashWorld(g.city.world)).toBe(before);
+    expect(g.mapEpoch).toBe(epoch); // nor did anything bump the epoch
+  });
+
+  it('mapEpoch moves on a sim tick, a power solve, an economy hour and a successful tool — not on a refused one', () => {
+    const g = newGame();
+    g.economy.wallet.funds = 1_000_000;
+    let e = g.mapEpoch;
+    g.stepSim(1);
+    expect(g.mapEpoch).toBeGreaterThan(e);
+    e = g.mapEpoch;
+    g.power.recompute();
+    expect(g.mapEpoch).toBeGreaterThan(e);
+    e = g.mapEpoch;
+    g.economy.runHour();
+    expect(g.mapEpoch).toBeGreaterThan(e);
+    e = g.mapEpoch;
+    expect(g.applyTool('build-1', -3, -3).ok).toBe(false);
+    expect(g.mapEpoch).toBe(e);
+    let ok = false;
+    for (let y = 2; y < SIZE - 2 && !ok; y++) for (let x = 2; x < SIZE - 2 && !ok; x++) ok = g.applyTool(`build-${BuiltKind.RoadStreet}`, x, y).ok;
+    expect(ok).toBe(true);
+    expect(g.mapEpoch).toBeGreaterThan(e);
   });
 });
 

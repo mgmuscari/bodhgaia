@@ -98,6 +98,9 @@ export interface Game {
   readonly tick: number;
   /** How many sim ticks have run in this game (monotonic from 0 — unlike `tick`, which repeats a resumed tick). */
   readonly ticksRun: number;
+  /** Moves whenever the map may have been written: a sim tick, a power solve, an economy hour, a successful tool. The
+   *  live layer never writes the map (tested), so between moves the map — every layer the feed carries — is still. */
+  readonly mapEpoch: number;
   /** Advance every clock to wall time `nowMs`: the power hour, the economy hour, the sim ticks, then — iff the life
    *  layer is on and `live` (the host is showing it) — the live step and its events' costs. */
   advance(nowMs: number, live?: boolean): void;
@@ -131,6 +134,7 @@ export function createGame(deps: GameDeps): Game {
   const time: GameTime = { secAt: clock.sec, now: () => nowMs };
   const run = <T>(name: string, fn: () => T): T => (deps.prof ? deps.prof.phase(name, fn) : fn());
 
+  let mapEpoch = 0;
   let queue: GameEvent[] = [];
   let dirtyQueued = false;
   const emit = (e: GameEvent): void => {
@@ -162,7 +166,10 @@ export function createGame(deps: GameDeps): Game {
   const power = createPowerController({
     map: world.map,
     parcels: world.parcels,
-    publish: () => emit({ kind: 'power' }),
+    publish: () => {
+      mapEpoch++;
+      emit({ kind: 'power' });
+    },
     practices: () => tech.effects(), // Sun and Wire, Renewable Energy, Local Grids
     storage: new Map(save?.power?.storage ?? []), // the energy nodes' batteries
     time,
@@ -206,6 +213,7 @@ export function createGame(deps: GameDeps): Game {
         emit({ kind: 'practiceGranted', id });
       },
       hourRefreshed: (relief) => {
+        mapEpoch++; // the hour may have raised a site (finishSite)
         if (relief) news('A relief grant arrives — with outside oversight');
         emit({ kind: 'hour', relief });
       },
@@ -245,6 +253,7 @@ export function createGame(deps: GameDeps): Game {
     overlays: {
       onSimTick: (r) => {
         ticksRun++;
+        mapEpoch++;
         if (r.ecoTicked || r.civicTicked) emit({ kind: 'simTick', eco: r.ecoTicked, civic: r.civicTicked });
       },
     },
@@ -276,6 +285,9 @@ export function createGame(deps: GameDeps): Game {
     get ticksRun() {
       return ticksRun;
     },
+    get mapEpoch() {
+      return mapEpoch;
+    },
     advance(at, showLive = true) {
       nowMs = at;
       // a new in-game hour: demand re-draws and the blackout may roll to another block
@@ -301,6 +313,7 @@ export function createGame(deps: GameDeps): Game {
       if (!def) return { ok: false, reason: 'unknown-tool' };
       const r = applyTool(world, tech, def, tx, ty, economy.wallet);
       if (def.id === 'inspect' || !r.ok) return r;
+      mapEpoch++;
       if (r.site) economy.startBuild(r.site); // a commons work rises as the commons pays for it
       power.recompute(); // a new plant lights its district
       live.recomputePlantEmitters(); // a placed/bulldozed dirty plant changes the smog sources

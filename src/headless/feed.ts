@@ -5,8 +5,9 @@
 // a street laid over a track or a highway writes only that layer, and the web draws it) are packed and FNV-hashed, and a
 // chunk whose hash moved is emitted. That catches every writer (the fabric's single writers, revival and decay, a
 // site rising) without touching the engine or the world hash. The first feed emits every chunk. The map is re-hashed
-// at most once per sim tick (10 Hz), or after a tool / an economy hour (their 'dirty' / 'hour' events) — so a write
-// from ANY source appears within one tick (≤ 100 ms of play), at a third of the cost of hashing every 30 Hz feed.
+// only when the game's mapEpoch moved — a sim tick, a power solve, an economy hour, a tool — so at most 10 Hz in
+// steady play, and a write from ANY source still appears within one tick (≤ 100 ms of play). It rests on the live
+// layer never writing the map (tests/headless/feed.test.ts pins it).
 //
 // Agents: every mover the web draws, posed exactly as the web poses it (src/ui/framePoses.ts and the renderer's own
 // movingPose / trainPoses / pedPose calls), over the whole map. Ids are stable per mover object for the life of the
@@ -121,7 +122,13 @@ const grow = <T extends Uint16Array | Int32Array | Float32Array | Uint32Array>(b
   return make(n);
 };
 
-export function createFeed(game: Game): FeedSource {
+/** DEV/bench: time the feed's phases (tiles, agents, power). */
+export interface FeedProf {
+  phase<T>(name: string, fn: () => T): T;
+}
+
+export function createFeed(game: Game, prof?: FeedProf): FeedSource {
+  const run = <T>(name: string, fn: () => T): T => (prof ? prof.phase(name, fn) : fn());
   const map = game.city.world.map;
   const chunkCols = Math.ceil(map.width / CHUNK);
   const chunkRows = Math.ceil(map.height / CHUNK);
@@ -136,7 +143,7 @@ export function createFeed(game: Game): FeedSource {
   let kindBuf = new Uint16Array(1024);
   let idBuf = new Uint32Array(1024);
   let poweredBuf = new Int32Array(256);
-  let hashedAtTick = -1; // the sim tick the map was last re-hashed at (-1: never)
+  let hashedAt = -1; // the mapEpoch the map was last re-hashed at (-1: never)
 
   const ids = new WeakMap<object, number>();
   let nextId = 1;
@@ -165,24 +172,27 @@ export function createFeed(game: Game): FeedSource {
     chunkRows,
     snapshotChanges() {
       const events = game.drainEvents();
-      // tiles: the chunks whose packed slices changed — re-hashed once per sim tick, or after a tool or an hour
+      // tiles: the chunks whose packed slices changed — re-hashed only when the game's mapEpoch moved
       let dirty = 0;
-      const rehash = hashedAtTick < 0 || game.ticksRun !== hashedAtTick || events.some((e) => e.kind === 'dirty' || e.kind === 'hour');
-      if (rehash) hashedAtTick = game.ticksRun;
-      for (let c = 0; rehash && c < nChunks; c++) {
-        packChunk(map, c % chunkCols, Math.floor(c / chunkCols), scratch);
-        const h = fnv(scratch);
-        if (seen[c] && hashes[c] === h) continue;
-        seen[c] = 1;
-        hashes[c] = h;
-        tileBuf = grow(tileBuf, (dirty + 1) * BLOCK, (n) => {
-          const next = new Uint16Array(n);
-          next.set(tileBuf);
-          return next;
+      const rehash = hashedAt < 0 || game.mapEpoch !== hashedAt;
+      if (rehash) hashedAt = game.mapEpoch;
+      if (rehash)
+        run('tiles', () => {
+          for (let c = 0; c < nChunks; c++) {
+            packChunk(map, c % chunkCols, Math.floor(c / chunkCols), scratch);
+            const h = fnv(scratch);
+            if (seen[c] && hashes[c] === h) continue;
+            seen[c] = 1;
+            hashes[c] = h;
+            tileBuf = grow(tileBuf, (dirty + 1) * BLOCK, (n) => {
+              const next = new Uint16Array(n);
+              next.set(tileBuf);
+              return next;
+            });
+            tileBuf.set(scratch, dirty * BLOCK);
+            chunkBuf[dirty++] = c;
+          }
         });
-        tileBuf.set(scratch, dirty * BLOCK);
-        chunkBuf[dirty++] = c;
-      }
 
       // agents: everything the web draws, posed as the web poses it
       const st = game.live.state;
@@ -210,29 +220,38 @@ export function createFeed(game: Game): FeedSource {
         idBuf[n] = id;
         n++;
       };
-      const posed = computeFramePoses(st, whole, alpha, onRoadAt, laneAt);
-      for (const { m, pose } of posed.cars) put('car', idOf(m), pose);
-      for (const { m, pose } of posed.cruisers) put('cruiser', idOf(m), pose);
-      for (const { m, pose } of posed.peds) put('ped', idOf(m), pose);
-      const vehicle = (kind: AgentKind, list: readonly object[] | undefined): void => {
-        for (const m of list ?? []) put(kind, idOf(m), movingPose(m as never, LANE, alpha));
-      };
-      vehicle('firetruck', st.trucks);
-      vehicle('ambulance', st.ambulances);
-      vehicle('van', st.vans);
-      vehicle('garbage-truck', st.garbageTrucks);
-      for (const pu of st.pupils ?? []) put('pupil', idOf(pu), pedPose(pu as never, onRoadAt, alpha));
-      for (const tr of st.trains) {
-        const tram = tr.family === 'tram';
-        trainPoses(tr, map.width, alpha).forEach((q: Pose, k) => {
-          const kind: AgentKind = tram ? (k === 0 ? 'tram-head' : 'tram-car') : k === 0 ? 'train-loco' : 'train-car';
-          const car = tr.cars?.[k];
-          put(kind, car ? idOf(car) : cellId(tr, k), q);
-        });
-      }
-      for (const d of st.drones ?? []) put('drone', idOf(d), { x: d.x + 0.5, y: d.y + 0.5 });
-      for (const f of st.birds) for (const b of f.birds) put('bird', idOf(b), { x: b.x + 0.5, y: b.y + 0.5, hx: b.vx, hy: b.vy });
-      if (st.wanderer) put('wanderer', idOf(st.wanderer), wandererPose(st.wanderer, alpha));
+      run('agents', () => {
+        const posed = computeFramePoses(st, whole, alpha, onRoadAt, laneAt);
+        for (const { m, pose } of posed.cars) put('car', idOf(m), pose);
+        for (const { m, pose } of posed.cruisers) put('cruiser', idOf(m), pose);
+        for (const { m, pose } of posed.peds) put('ped', idOf(m), pose);
+        const vehicle = (kind: AgentKind, list: readonly object[] | undefined): void => {
+          for (const m of list ?? []) put(kind, idOf(m), movingPose(m as never, LANE, alpha));
+        };
+        vehicle('firetruck', st.trucks);
+        vehicle('ambulance', st.ambulances);
+        vehicle('van', st.vans);
+        vehicle('garbage-truck', st.garbageTrucks);
+        for (const pu of st.pupils ?? []) put('pupil', idOf(pu), pedPose(pu as never, onRoadAt, alpha));
+        for (const tr of st.trains) {
+          const tram = tr.family === 'tram';
+          trainPoses(tr, map.width, alpha).forEach((q: Pose, k) => {
+            const kind: AgentKind = tram ? (k === 0 ? 'tram-head' : 'tram-car') : k === 0 ? 'train-loco' : 'train-car';
+            const car = tr.cars?.[k];
+            put(kind, car ? idOf(car) : cellId(tr, k), q);
+          });
+        }
+        for (const d of st.drones ?? []) put('drone', idOf(d), { x: d.x + 0.5, y: d.y + 0.5 });
+        for (const f of st.birds)
+          for (const b of f.birds)
+            put('bird', idOf(b), {
+              x: b.x + 0.5,
+              y: b.y + 0.5,
+              hx: b.vx,
+              hy: b.vy,
+            });
+        if (st.wanderer) put('wanderer', idOf(st.wanderer), wandererPose(st.wanderer, alpha));
+      });
 
       // the grid: only after a re-solve (the web re-publishes it on the same event)
       let powered = 0;
