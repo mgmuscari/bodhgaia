@@ -43,7 +43,7 @@ function ref(save: SaveV1 | null = null, mode?: CityMode): Driver {
 }
 
 function game(save: SaveV1 | null = null, mode?: CityMode): Driver {
-  const g = createGame({ seed: SEED, size: { width: SIZE, height: SIZE }, save, mode, caps: {} });
+  const g = createGame({ seed: SEED, size: { width: SIZE, height: SIZE }, save, mode, caps: {}, startMs: 0 }); // the reference's frame clock starts at 0
   let solves = 0;
   const drain = (): void => {
     for (const e of g.drainEvents()) if (e.kind === 'power') solves++;

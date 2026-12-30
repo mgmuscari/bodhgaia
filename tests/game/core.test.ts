@@ -15,7 +15,8 @@ import fixture from './fixtures/hash120.json';
 // Game core parity: createGame is held to the fixture recorded from the 1.4.0 hand-wired composition
 // (tests/game/fixture.test.ts, tests/game/reference.ts) — the map AND the save digest (tech, civic, econ, live).
 
-const game = (seed: string) => createGame({ seed, size: { width: fixture.size, height: fixture.size }, save: null, caps: {} });
+// startMs 0: the reference's frame clock starts at 0 (the fixture's semantics)
+const game = (seed: string) => createGame({ seed, size: { width: fixture.size, height: fixture.size }, save: null, caps: {}, startMs: 0 });
 const hashes = (g: ReturnType<typeof game>) => ({ world: hashWorld(g.city.world), save: saveDigest(g.capture()) });
 
 describe('createGame: core parity with the 1.4.0 composition', () => {
@@ -55,7 +56,7 @@ describe('createGame: the host-facing surface', () => {
   });
 
   it('life off: advance runs power, economy and sim, but no live step and no events drained', () => {
-    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     g.live.on = false;
     g.live.state.events!.push({ kind: 'death', x: 1, y: 1, w: 1, h: 1 });
     g.advance(1000);
@@ -150,6 +151,16 @@ describe('createGame: the host-facing surface', () => {
     prof.endFrame();
     const r = prof.report();
     for (const k of ['power', 'econ', 'sim', 'live']) expect(r[k], k).toBeGreaterThan(0);
+  });
+
+  it('without startMs, the clocks anchor on the first advance: a slow boot fires no catch-up ticks', () => {
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    g.advance(5000); // seconds after create (a slow boot, a JIT-off createWorld): anchors, fires nothing
+    expect(g.tick).toBe(0);
+    expect(g.takeChanged()).toBe(false);
+    g.advance(5000 + 250);
+    expect(g.takeChanged()).toBe(true); // from there the sim runs on: 250 ms → ticks 0, 1
+    expect(g.tick).toBe(1);
   });
 
   it('an unknown tool is refused without touching the world', () => {

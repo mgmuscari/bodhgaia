@@ -111,7 +111,6 @@ export function main(save: SaveV1 | null = null): void {
     save,
     mode: newMode,
     caps: settings.current().live,
-    startMs: performance.now(),
     startHour: openingUp ? OPENING_TIMING.startHour : undefined,
     wallNow: () => performance.now(), // the live clock restarts from now (turned on, a tab back)
     prof: frameProfile,

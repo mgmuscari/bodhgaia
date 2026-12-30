@@ -64,7 +64,9 @@ export interface GameDeps {
   mode?: CityMode;
   /** The live layer's perf ceilings. */
   caps: Partial<LiveCaps>;
-  /** Wall ms at which the game starts (the first sim dt is measured from it). Default 0. */
+  /** Wall ms the sim's first dt is measured from. Omitted (the hosts): the clocks anchor on the FIRST advance, which
+   *  fires no ticks — a slow boot or a JIT-off createWorld never turns into catch-up ticks. Given: today's semantics
+   *  (tests, fixtures). */
   startMs?: number;
   /** Start the in-game clock at this hour (a new city opens at night). Default: 06:00 at second 0. */
   startHour?: number;
@@ -113,10 +115,10 @@ export function cityHomes(seed: string, size: { width: number; height: number },
 
 export function createGame(deps: GameDeps): Game {
   const { save } = deps;
-  const startMs = deps.startMs ?? 0;
-  let nowMs = startMs;
+  // the wall time the game is born at: what power, the economy and the opening's hour read before the first advance
+  let nowMs = deps.startMs ?? deps.wallNow?.() ?? 0;
   const clock = createGameClock();
-  if (deps.startHour !== undefined) clock.setHour(deps.startHour, startMs);
+  if (deps.startHour !== undefined) clock.setHour(deps.startHour, nowMs);
   const time: GameTime = { secAt: clock.sec, now: () => nowMs };
   const run = <T>(name: string, fn: () => T): T => (deps.prof ? deps.prof.phase(name, fn) : fn());
 
@@ -239,7 +241,7 @@ export function createGame(deps: GameDeps): Game {
     restore: () => ({ refresh: () => {} }), // likewise the Restoration window
     markDirty: dirty,
   });
-  let lastSimMs = startMs;
+  let lastSimMs: number | null = deps.startMs ?? null; // null: anchor on the first advance
 
   const drainLive = (): void => {
     const events = live.state.events!.splice(0);
@@ -266,7 +268,12 @@ export function createGame(deps: GameDeps): Game {
       if (run('power', () => power.maybeResolveHour(at))) dirty();
       run('econ', () => economy.advance(at)); // once per in-game hour (catching up a few after a background tab)
       // two independent clocks: the sim's FixedTickLoop clamp owns its catch-up; the live layer keeps its own
-      run('sim', () => sim.advance(at - lastSimMs));
+      if (lastSimMs === null) {
+        lastSimMs = at; // the anchor: no ticks for the time before the first advance
+        if (!deps.wallNow) live.resetClock(); // nor a clamped catch-up step (the host's own wall clock already timed it)
+      }
+      const dt = at - lastSimMs;
+      run('sim', () => sim.advance(dt));
       lastSimMs = at;
       if (!live.on || !showLive) return;
       run('live', () => live.step(at));
