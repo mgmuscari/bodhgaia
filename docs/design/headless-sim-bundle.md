@@ -84,8 +84,8 @@ export interface Game {
 ```ts
 // src/headless/index.ts → globalThis.Bodhgaia
 export const BRIDGE_VERSION = 1;
-createWorld(seed: string, size: number, modeJson?: string): Handle
-load(saveJson: string): Handle                 // parseSave → createGame({ save })
+createWorld(seed: string, size: number, nowMs: number, modeJson?: string): Handle  // host time required (review)
+load(saveJson: string, nowMs: number): Handle  // parseSave → createGame({ save })
 save(h): string                                // JSON.stringify(game.capture())
 advance(h, nowMs): void
 stepSim(h, n): void
@@ -102,7 +102,8 @@ contract(): string                             // JSON, once at boot: BRIDGE_VER
 | Field | Type | Meaning |
 |---|---|---|
 | `chunks` | `Int32Array` | dirty chunk indices (16×16 tiles, row-major chunk grid) |
-| `tiles` | `Uint16Array` | per dirty chunk, 256 tiles × stride 6: `elev` (quantized 0..1023), `water`, `landCover`, `built`, `deck`, `parcel` |
+| `tiles` | `Uint16Array` | per dirty chunk, 256 tiles × stride 7: `elev` (quantized 0..1023), `water`, `landCover`, `built`, `deck`, `crossing`, `parcel`. `crossing` was added in build: a street over a highway or track writes only that layer |
+| `powered` | `Int32Array` | the powered anchor tiles, filled only on feeds after a power event and empty otherwise (blackouts, unpowered markers) |
 | `agents` | `Float32Array` | stride 5: `x, y, hx, hy, kind`. Kind codes from `contract()`, covering every mover the web draws |
 | `agentIds` | `Uint32Array` | parallel ids (Float32 is exact only to 2^24) |
 | `agentCount` | number | rows in `agents` |
