@@ -186,9 +186,8 @@ whole port would stand on sand), or item 4 needing a re-pin (the move changed ru
 
 ## Open
 
-- **Needs Maddy:** headset v1 scope. Phase A alone (a living city you build in, with no disasters, crime or
-  community events yet) or A+B (the whole game). Both phases are designed here. The question is the order of
-  shipping.
+- **Decided (Maddy, 2026-12-29):** ship A, then B, as separate PRs. Phase A unblocks the headset. Phase B
+  follows straight after (not deferred).
 - **Risk:** the hourly closures read `live.state.*Hour` marks and `gameClock(gameSec())` at frame time.
   Moving them to `advance(nowMs)` changes *when within a frame* they run, though not which hour. Item 4 is the
   check.
