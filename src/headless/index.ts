@@ -10,6 +10,7 @@ import { parseSave, saveDigest } from '../save/snapshot';
 import type { ToolId } from '../tools/tools';
 import { createFeed, type Feed, type FeedSource } from './feed';
 import { BRIDGE_VERSION, TOOL_REASONS, contract as bridgeContract } from './contract';
+import { runSelfTest } from './selfTest';
 
 export { BRIDGE_VERSION };
 export type { Feed };
@@ -101,4 +102,10 @@ export function dispose(h: number): void {
 /** The bridge contract, as JSON — read once at boot; index every column and code by name. */
 export function contract(): string {
   return JSON.stringify(bridgeContract());
+}
+
+/** The on-device determinism check: re-runs short sim and live runs and compares them with the hashes V8 produced,
+ *  baked into the bundle. JSON {pass, bridgeVersion, cases: [{name, pass, want, got}]}. A second or so with the JIT off. */
+export function selfTest(): string {
+  return runSelfTest(BRIDGE_VERSION);
 }

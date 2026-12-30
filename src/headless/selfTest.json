@@ -1,0 +1,35 @@
+{
+  "_doc": "selfTest()'s expected values, produced on V8 (vitest, node) by src/headless/selfTest.ts selfTestCases(): each seed at 64, 30 sim ticks, then 3 s of advance at 30 Hz; hashWorld + saveDigest. Baked into the bundle at build time. A rule change moves these \u2014 that is phase-B's 'never re-pin' rule too: a moved value is a changed rule.",
+  "cases": [
+    {
+      "name": "bodhi/sim",
+      "world": "bf3f8d96",
+      "save": "9533ff63"
+    },
+    {
+      "name": "bodhi/live",
+      "world": "b0f1645c",
+      "save": "5f32ee38"
+    },
+    {
+      "name": "oakland/sim",
+      "world": "1509f99c",
+      "save": "a4fa79ee"
+    },
+    {
+      "name": "oakland/live",
+      "world": "53fc3f41",
+      "save": "b082d254"
+    },
+    {
+      "name": "acorn/sim",
+      "world": "901f51c5",
+      "save": "a628df0a"
+    },
+    {
+      "name": "acorn/live",
+      "world": "e4fd2493",
+      "save": "c7aba023"
+    }
+  ]
+}

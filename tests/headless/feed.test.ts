@@ -248,6 +248,7 @@ describe('the bridge surface (globalThis.Bodhgaia)', () => {
     expect(c.eventKinds).toContain('news');
     expect(c.eventKinds).toContain('live');
     expect(c.powered).toMatchObject({ dtype: 'int32' });
+    for (const fn of c.api as string[]) expect(typeof (B as Record<string, unknown>)[fn], fn).toBe('function'); // the list is the truth
   });
 
   it('snapshotChanges carries the drained events as JSON', () => {

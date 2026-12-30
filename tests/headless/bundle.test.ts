@@ -35,6 +35,7 @@ interface Bridge {
   digest(h: number): string;
   info(h: number): string;
   contract(): string;
+  selfTest(): string;
 }
 
 let B: Bridge;
@@ -96,6 +97,12 @@ describe('the headless bundle in a bare context', () => {
     expect(kinds).not.toContain('hour');
     expect(kinds).not.toContain('autosave');
     expect(JSON.parse(B.info(h)).tick).toBe(0);
+  });
+
+  it('selfTest() passes in the bare context: the bundle agrees with the V8 hashes baked into it', () => {
+    const r = JSON.parse(B.selfTest()) as { pass: boolean; cases: { name: string; pass: boolean }[] };
+    expect(r.cases.filter((c) => !c.pass).map((c) => c.name)).toEqual([]);
+    expect(r.pass).toBe(true);
   });
 
   it('the feed arrays are real typed arrays the host can read without a copy', () => {

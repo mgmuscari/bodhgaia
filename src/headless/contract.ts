@@ -41,8 +41,12 @@ const DTYPES: Record<(typeof TILE_COLUMNS)[number], string> = {
   crossing: 'uint16 (BuiltKind code of the way crossing this track or highway tile at grade, 0 none)',
 };
 
+/** The bridge's functions on globalThis.Bodhgaia (src/headless/index.ts). Append only. */
+export const API = ['createWorld', 'load', 'save', 'advance', 'stepSim', 'applyTool', 'snapshotChanges', 'info', 'hash', 'digest', 'dispose', 'contract', 'selfTest'] as const;
+
 export interface Contract {
   bridgeVersion: number;
+  api: readonly string[];
   chunkSize: number;
   tiles: { stride: number; columns: { name: string; dtype: string }[] };
   agents: { stride: number; columns: readonly string[]; kinds: readonly string[]; kindDtype: 'uint16'; idDtype: 'uint32' };
@@ -57,6 +61,7 @@ export interface Contract {
 export function contract(): Contract {
   return {
     bridgeVersion: BRIDGE_VERSION,
+    api: API,
     chunkSize: CHUNK,
     tiles: { stride: TILE_STRIDE, columns: TILE_COLUMNS.map((name) => ({ name, dtype: DTYPES[name] })) },
     agents: { stride: AGENT_STRIDE, columns: AGENT_COLUMNS, kinds: AGENT_KINDS, kindDtype: 'uint16', idDtype: 'uint32' },
