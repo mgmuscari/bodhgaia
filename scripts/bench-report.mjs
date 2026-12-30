@@ -77,6 +77,18 @@ ${frameRows.join('\n')}
 
 \`Bodhgaia.selfTest()\` (the on-device check: six short runs against the V8 hashes baked into the bundle) under jsc —
 ${selfTestLine}.
+
+## Host choices (lead, 2026-12-30)
+
+Feed cadence, live-step rate and map size are the **host's** choices: Swift calls \`advance\` and \`snapshotChanges\` at
+whatever rate it wants, and this Mac is only a proxy for the headset's chip. On this Mac, JIT off:
+
+- at 30 Hz life and 30 Hz feeds, the maximum is **64×64**;
+- **96×96 fits if the host feeds agents at 15 Hz** (from the measured split: advance 166 + tile diff 46 + agent pack
+  56 / 2 ≈ 240 ms/s), **or steps life at 15 Hz** (not measured here — advance carries the live step, so roughly half
+  of its live share comes off).
+
+The on-device bench plus \`Bodhgaia.selfTest()\` on the headset decides.
 `;
 writeFileSync('docs/design/headless-sim-bundle.bench.md', md);
 console.log(`wrote docs/design/headless-sim-bundle.bench.md — max size ${maxSize}`);
