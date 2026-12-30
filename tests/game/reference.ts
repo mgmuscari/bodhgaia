@@ -35,6 +35,7 @@ export function referenceGame(seed: string, size: number, save: SaveV1 | null = 
   const ran = { power: 0, built: 0, granted: 0, displaced: 0, jobsLift: [] as number[] };
   const city = createCity({ seed, size: { width: size, height: size }, save });
   const { world, tech, civic, mode, sim: deps } = city;
+  const time = { secAt: sec, now: () => nowMs }; // what main's default gameSec read, at offset 0
   const live = createLive({
     seed,
     map: world.map,
@@ -46,7 +47,7 @@ export function referenceGame(seed: string, size: number, save: SaveV1 | null = 
     hour: () => gameClock(sec(nowMs)).hour,
     now: () => nowMs,
   });
-  const power = createPowerController({ map: world.map, parcels: world.parcels, publish: () => void ran.power++, practices: () => tech.effects(), storage: new Map(save?.power?.storage ?? []), nowSec: () => sec(nowMs), secAt: sec });
+  const power = createPowerController({ map: world.map, parcels: world.parcels, publish: () => void ran.power++, practices: () => tech.effects(), storage: new Map(save?.power?.storage ?? []), time });
   const economy = createEconomyController({
     sandbox: mode.sandbox,
     map: world.map,
@@ -82,8 +83,7 @@ export function referenceGame(seed: string, size: number, save: SaveV1 | null = 
       live.recomputePlantEmitters();
     },
     ui: { practiceGranted: () => (ran.granted++, void power.recompute()), hourRefreshed: () => {}, pulse: () => {} },
-    nowSec: () => sec(nowMs),
-    secAt: sec,
+    time,
   });
   const health = createHealthController({
     map: world.map,

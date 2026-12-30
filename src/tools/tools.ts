@@ -35,6 +35,7 @@ import { builtKindName } from '../engine/builtNames';
 import { ZoneType, zoneTypeOf } from '../engine/zone';
 import type { GameMap } from '../engine/map';
 import type { TechState } from '../tech/state';
+import { scaleCost, scaleFunds, type CityMode } from '../engine/mode';
 
 /** A tool id: the two always-on tools plus per-kind build/convert tools. */
 export type ToolId = 'inspect' | 'bulldoze' | `build-${number}` | `convert-${number}`;
@@ -593,4 +594,11 @@ export function applyTool(
     placeBridge(map, x, y, kind); // on land the ordinary placement; over water, a bridge span
   }
   return { ok: true };
+}
+
+/** A tool at the city's difficulty: its cost units (effort, a site's bill) and its money price scaled (engine/mode.ts).
+ *  The one pricing rule — the dock's menu and the game's applyTool both read it. */
+export function pricedTool<T extends ToolDef | undefined>(def: T, mode: CityMode | undefined): T {
+  if (!def || !mode || mode.difficulty === 'standard') return def;
+  return { ...def, cost: scaleCost(def.cost, mode), funds: scaleFunds(def.funds ?? def.cost * FUNDS_PER_COST, mode) };
 }

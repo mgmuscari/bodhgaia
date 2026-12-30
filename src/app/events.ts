@@ -5,12 +5,8 @@
 
 import { renderScale } from '../ui/layout';
 import { touchScreen } from '../ui/touch';
-import type { GameMap } from '../engine/map';
 import type { WorldState } from '../worldgen/pipeline';
-import type { CivicState } from '../civic/state';
-import type { NeighborhoodMap } from '../civic/neighborhoods';
-import type { AmbientState, LiveEvent } from '../live/types';
-import { griefAround } from '../live/death';
+import type { LiveEvent } from '../live/types';
 import { CctvQueue, CCTV_W, CCTV_H, cctvFrame, cctvLabel, cctvGoTo } from '../ui/cctvContent';
 import { Camera } from '../ui/camera';
 import { Renderer } from '../ui/renderer';
@@ -21,58 +17,8 @@ import { gameSec } from '../ui/gameTime';
 import type { GpuRenderer } from '../ui/gpuRenderer';
 import type { SmogOverlay } from '../ui/smogOverlay';
 
-/** Belonging a neighbourhood loses when one of its people dies on its streets. */
-export const DEATH_BELONGING = 10;
-/** Belonging a neighbourhood loses when a household is put out of a home in it (Maddy 2026-10-21). */
-export const EVICTION_BELONGING = 2;
-
-export interface EventCostDeps {
-  map: GameMap;
-  live: AmbientState;
-  civic: CivicState;
-  partition(): NeighborhoodMap;
-  mourn(deaths: number): void;
-  news(text: string): void;
-}
-
-/** Act on a batch of events (pure but for the deps it writes through). */
-export function handleEvents(events: readonly LiveEvent[], deps: EventCostDeps): void {
-  // a collapse costs nothing yet — the nearest clinic's ambulance has a minute; a rescue is the good news
-  const collapses = events.filter((e) => e.kind === 'collapse').length;
-  if (collapses > 0) deps.news(`${collapses === 1 ? 'A resident' : `${collapses} residents`} collapsed — a minute for an ambulance`);
-  const rescues = events.filter((e) => e.kind === 'rescue').length;
-  if (rescues > 0) deps.news(rescues === 1 ? 'An ambulance brought a resident back' : `Ambulances brought ${rescues} residents back`);
-  // "Falling Down": a driver jammed twice left the car in its lane and walked on (Maddy 2026-09-30)
-  const walkoffs = events.filter((e) => e.kind === 'walkoff').length;
-  if (walkoffs > 0) deps.news(walkoffs === 1 ? 'A driver left their car in the jam and walked' : `${walkoffs} drivers left their cars in the jam and walked`);
-  // people put out of their homes (rent, a home torn down, a flood) — seen walking to the camps (live/evictions.ts)
-  const evictions = events.filter((e) => e.kind === 'eviction');
-  if (evictions.length > 0) {
-    deps.news(evictions.length === 1 ? 'A household put out of its home' : `${evictions.length} households put out of their homes`);
-    // its neighbourhood belongs a little less: its people are being pushed out
-    const part = deps.partition();
-    for (const e of evictions) {
-      const id = part.tileToNeighborhood[deps.map.idx(e.x, e.y)] ?? 0;
-      if (id > 0 && id <= deps.civic.count()) {
-        const v = deps.civic.getValues(id);
-        deps.civic.setValues(id, { ...v, belonging: Math.max(0, v.belonging - EVICTION_BELONGING) });
-      }
-    }
-  }
-  const deaths = events.filter((e) => e.kind === 'death');
-  if (deaths.length === 0) return;
-  deps.mourn(deaths.length);
-  const partition = deps.partition();
-  for (const d of deaths) {
-    const id = partition.tileToNeighborhood[deps.map.idx(d.x, d.y)] ?? 0;
-    if (id > 0 && id <= deps.civic.count()) {
-      const v = deps.civic.getValues(id);
-      deps.civic.setValues(id, { ...v, belonging: Math.max(0, v.belonging - DEATH_BELONGING) });
-    }
-    griefAround(deps.live, deps.map, d.x, d.y);
-  }
-  deps.news(deaths.length === 1 ? 'A resident died on the street' : `${deaths.length} residents died on the street`);
-}
+export { DEATH_BELONGING, EVICTION_BELONGING, handleEvents, type EventCostDeps } from '../game/liveCosts';
+import { handleEvents, type EventCostDeps } from '../game/liveCosts';
 
 export interface EventsDeps extends EventCostDeps {
   world: WorldState;

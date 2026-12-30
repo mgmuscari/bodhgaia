@@ -8,16 +8,15 @@ import type { GameMap } from '../engine/map';
 import type { ParcelStore } from '../engine/fabric';
 import { computePowerGrid, NEUTRAL_POWER_PRACTICES, type PowerGrid, type PowerPractices } from '../growth/power';
 import { gameClock } from '../ui/lighting';
+import type { GameTime } from '../game/clock';
 
 export interface PowerDeps {
   map: GameMap;
   parcels: ParcelStore;
   /** Receives the powered anchors after every solve (renderer.setPowerGrid). */
   publish: (poweredAnchors: Set<number>) => void;
-  /** In-game seconds now, on the game's clock (src/game/clock.ts). Required: game rules never read the ui binding. */
-  nowSec: () => number;
-  /** In-game seconds at wall time `wallMs`, on the game's clock. */
-  secAt: (wallMs: number) => number;
+  /** The game's clock (src/game/clock.ts GameTime). Required: game rules never read the ui binding. */
+  time: GameTime;
   /** The tech practices' power effects, read at every solve (default: none). */
   practices?: () => PowerPractices;
   /** A resumed city's energy-node battery charge (anchor → power-hours). */
@@ -37,7 +36,8 @@ const signature = (g: PowerGrid): string => `${g.capacity}/${g.demand}/${g.power
 
 export function createPowerController(deps: PowerDeps): PowerController {
   const { map, parcels, publish } = deps;
-  const { nowSec, secAt } = deps;
+  const { time } = deps;
+  const nowSec = (): number => time.secAt(time.now());
   const practices = deps.practices ?? ((): PowerPractices => NEUTRAL_POWER_PRACTICES);
   const clock0 = gameClock(nowSec());
   // The batteries' charge at the START of the hour being solved: every solve within an hour works from it, and
@@ -68,6 +68,6 @@ export function createPowerController(deps: PowerDeps): PowerController {
   return {
     grid: () => grid,
     recompute,
-    maybeResolveHour: (nowMs) => gameClock(secAt(nowMs)).slot !== slot && recompute(),
+    maybeResolveHour: (nowMs) => gameClock(time.secAt(nowMs)).slot !== slot && recompute(),
   };
 }

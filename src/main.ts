@@ -142,8 +142,7 @@ export function main(save: SaveV1 | null = null): void {
     publish: (a) => renderer.setPowerGrid(a),
     practices: () => tech.effects(), // Sun and Wire, Renewable Energy, Local Grids
     storage: new Map(save?.power?.storage ?? []), // the energy nodes' batteries
-    nowSec: () => gameSec(),
-    secAt: (ms) => gameSec(ms),
+    time: { secAt: (ms) => gameSec(ms), now: () => performance.now() },
   });
 
   // Sound: silent until the first click or key unlocks it; listens to the city through the camera.
@@ -180,8 +179,7 @@ export function main(save: SaveV1 | null = null): void {
 
   const economy = createEconomyController({
     sandbox: mode.sandbox, // never short of money or effort
-    nowSec: () => gameSec(),
-    secAt: (ms) => gameSec(ms),
+    time: { secAt: (ms) => gameSec(ms), now: () => performance.now() },
     map: world.map,
     parcels: world.parcels,
     tech,

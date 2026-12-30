@@ -57,8 +57,7 @@ function setup(initial: EconomyRun | null = null, autosaveOverride?: () => void,
         log.push('autosave');
       }),
     ui,
-    nowSec: () => t / 1000,
-    secAt: (ms: number) => ms / 1000,
+    time: { now: () => t, secAt: (ms: number) => ms / 1000 },
     ...extra,
   });
   return { map, parcels, tech, civic, sim, live, econ, log, autosaves: () => autosaves, setT: (ms: number) => (t = ms) };

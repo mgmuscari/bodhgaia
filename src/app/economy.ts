@@ -24,6 +24,7 @@ import { economyLine } from '../ui/economyContent';
 import { budgetView, type BudgetView } from '../ui/budgetContent';
 import { indicatorLines, type IndicatorReading } from '../economy/indicators';
 import { gameClock } from '../ui/lighting';
+import type { GameTime } from '../game/clock';
 import type { Wallet } from '../tools/tools';
 
 /** Autosave every this many in-game hours (and whenever the tab is hidden or closed — see app/saves). */
@@ -72,10 +73,8 @@ export interface EconomyDeps {
   /** Called every AUTOSAVE_HOURS hours — the caller resolves the current autosave at call time. */
   autosave: () => void;
   ui: EconomyUi;
-  /** In-game seconds now, on the game's clock (src/game/clock.ts). Required: game rules never read the ui binding. */
-  nowSec: () => number;
-  /** In-game seconds at wall time `wallMs`, on the game's clock. */
-  secAt: (wallMs: number) => number;
+  /** The game's clock (src/game/clock.ts GameTime). Required: game rules never read the ui binding. */
+  time: GameTime;
   /** How organised the neighbourhood at a tile is, 0..1 (civic voice ÷ 255) — tenant organising. Default 0. */
   voiceAt?(tile: number): number;
   /** Take the hour's rent-displaced people out of real homes (live displaceFromHomes), sparing each home by its
@@ -125,7 +124,8 @@ export interface EconomyController {
 
 export function createEconomyController(deps: EconomyDeps): EconomyController {
   const { map, parcels, tech, civic, sim, live, ui } = deps;
-  const { nowSec, secAt } = deps;
+  const { time } = deps;
+  const nowSec = (): number => time.secAt(time.now());
 
   const wellbeing01 = (): number =>
     Math.min(1, wellbeing({ parcels, ecoMeans: sim.ecoMeans, civicMeans: sim.civicMeans }) / 200);
@@ -262,7 +262,7 @@ export function createEconomyController(deps: EconomyDeps): EconomyController {
       }),
     runHour,
     advance: (nowMs) => {
-      const hourNow = gameClock(secAt(nowMs)).slot;
+      const hourNow = gameClock(time.secAt(nowMs)).slot;
       for (let k = 0; k < MAX_CATCH_UP && econSlot < hourNow; k++) {
         econSlot++;
         runHour();

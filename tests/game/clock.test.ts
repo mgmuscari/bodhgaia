@@ -47,7 +47,7 @@ describe('the game clock', () => {
     c.setHour(0, 0); // 18 h ahead of the module clock
     const map = new GameMap(8, 8);
     const parcels = new ParcelStore();
-    const power = createPowerController({ map, parcels, publish: () => {}, nowSec: () => c.sec(0), secAt: c.sec });
+    const power = createPowerController({ map, parcels, publish: () => {}, time: { secAt: c.sec, now: () => 0 } });
     expect(power.maybeResolveHour(100)).toBe(false); // same slot on the game's clock (the module clock would agree too)
     const partition = computeNeighborhoods(map);
     let hours = 0;
@@ -62,8 +62,7 @@ describe('the game clock', () => {
       initial: null,
       autosave: () => {},
       ui: { practiceGranted: () => {}, hourRefreshed: () => void hours++, pulse: () => {} },
-      nowSec: () => c.sec(0),
-      secAt: c.sec,
+      time: { secAt: c.sec, now: () => 0 },
     });
     // one game hour later on the game's clock: one economy hour, whatever the module clock says
     bindGameClock(createGameClock()); // a different clock bound: must not be read

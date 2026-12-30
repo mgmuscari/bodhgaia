@@ -498,22 +498,106 @@ describe('architecture guard: the save format is headless', () => {
   });
 });
 
-// The game tells time only through its own clock (src/game/clock.ts), injected. ui/gameTime is the VIEW's binding
-// (the renderer, the smog, the opening read the host-bound clock); game-side code importing it would let a binding
-// change a rule. Covers src/game and the controllers the game composes.
-const GAME_TIME_IMPORT = /\bfrom\s+['"][^'"]*\/ui\/gameTime['"]/;
+// src/game is the headless game (headless-sim-bundle.md): scanned fail-closed for the DOM, the timers and
+// transcendental Math. What it composes from src/app and ui is gated at runtime by the bare-context bundle smoke
+// test (tests/headless/bundle.test.ts), not by an allowlist.
 const gameDir = path.join(root, 'src/game');
-const CLOCKED_CONTROLLERS = ['src/app/power.ts', 'src/app/economy.ts', 'src/app/live.ts', 'src/app/health.ts'];
+const FORBIDDEN_TIMER = /\b(performance|setTimeout|setInterval|requestAnimationFrame|queueMicrotask)\b/;
+const gameFiles = (): string[] => tsFiles(gameDir);
 
-describe('architecture guard: game rules never read the ui clock binding', () => {
-  for (const rel of [...tsFiles(gameDir).map((f) => path.relative(root, f)), ...CLOCKED_CONTROLLERS]) {
-    it(`${rel} does not import ui/gameTime`, () => {
-      const code = stripComments(fs.readFileSync(path.join(root, rel), 'utf8'));
-      expect(GAME_TIME_IMPORT.test(code), `${rel} imports ui/gameTime`).toBe(false);
+describe('architecture guard: src/game scanned fail-closed', () => {
+  it('scans src/game and finds the game (game.ts)', () => {
+    expect(gameFiles()).toContain(path.join(gameDir, 'game.ts'));
+  });
+  for (const file of gameFiles()) {
+    const rel = path.relative(root, file);
+    it(`${rel} is DOM-free, timer-free and transcendental-Math-free`, () => {
+      const code = stripComments(fs.readFileSync(file, 'utf8'));
+      expect(FORBIDDEN_DOM.test(code), `${rel} references a DOM global`).toBe(false);
+      expect(FORBIDDEN_TIMER.test(code), `${rel} references a timer`).toBe(false);
+      expect(FORBIDDEN_MATH.test(code), `${rel} uses transcendental Math`).toBe(false);
     });
   }
-  it('self-check: GAME_TIME_IMPORT fires on the binding and stays silent on the game clock', () => {
-    expect(GAME_TIME_IMPORT.test("import { gameSec } from '../ui/gameTime'")).toBe(true);
-    expect(GAME_TIME_IMPORT.test("import { createGameClock } from '../game/clock'")).toBe(false);
+  it('discovers and flags a synthetic timer violation dropped into src/game', () => {
+    const probe = path.join(gameDir, '__guard_probe__.ts');
+    fs.writeFileSync(probe, 'export const t = performance.now() + setTimeout.length;\n');
+    try {
+      expect(gameFiles()).toContain(probe);
+      expect(FORBIDDEN_TIMER.test(stripComments(fs.readFileSync(probe, 'utf8')))).toBe(true);
+    } finally {
+      fs.unlinkSync(probe);
+    }
+  });
+});
+
+// The game tells time only through its own clock (src/game/clock.ts), injected. ui/gameTime is the VIEW's binding
+// (the renderer, the smog, the opening read the host-bound clock); game-side code reaching it — directly or through
+// anything it imports — would let a binding change a rule. Walked TRANSITIVELY over value imports (`import type`
+// erases) from src/game, src/headless and the controllers the game composes.
+const GAME_TIME = path.join(root, 'src/ui/gameTime.ts');
+const CLOCKED_CONTROLLERS = ['src/app/power.ts', 'src/app/economy.ts', 'src/app/live.ts', 'src/app/health.ts'];
+const VALUE_IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s+)?['"](\.[^'"]+)['"]/gm;
+
+function resolveImport(fromFile: string, spec: string): string | null {
+  const base = path.resolve(path.dirname(fromFile), spec);
+  for (const cand of [base, `${base}.ts`, path.join(base, 'index.ts')]) if (cand.endsWith('.ts') && fs.existsSync(cand)) return cand;
+  return null; // json, css, assets
+}
+
+/** The import chain from `start` to `target` over value imports, or null if it never reaches it. */
+function chainTo(start: string, target: string): string[] | null {
+  const prev = new Map<string, string | null>([[start, null]]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (file === target) {
+      const chain: string[] = [];
+      for (let f: string | null = file; f; f = prev.get(f) ?? null) chain.unshift(path.relative(root, f));
+      return chain;
+    }
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const m of code.matchAll(VALUE_IMPORT)) {
+      const next = resolveImport(file, m[1]!);
+      if (next && !prev.has(next)) {
+        prev.set(next, file);
+        queue.push(next);
+      }
+    }
+  }
+  return null;
+}
+
+const headlessDir = path.join(root, 'src/headless');
+const clockRoots = (): string[] => [
+  ...gameFiles(),
+  ...(fs.existsSync(headlessDir) ? tsFiles(headlessDir) : []),
+  ...CLOCKED_CONTROLLERS.map((r) => path.join(root, r)),
+];
+
+describe('architecture guard: game rules never reach the ui clock binding (transitive)', () => {
+  for (const file of clockRoots()) {
+    const rel = path.relative(root, file);
+    it(`${rel} never imports ui/gameTime, directly or transitively`, () => {
+      const chain = chainTo(file, GAME_TIME);
+      expect(chain, chain ? chain.join(' → ') : '').toBeNull();
+    });
+  }
+  it('self-check: the walk follows value imports through a module that reads the binding', () => {
+    const probe = path.join(gameDir, '__clock_probe__.ts');
+    fs.writeFileSync(probe, "import { createFrame } from '../app/loop';\nexport const f = createFrame;\n");
+    try {
+      expect(chainTo(probe, GAME_TIME)).toEqual(['src/game/__clock_probe__.ts', 'src/app/loop.ts', 'src/ui/gameTime.ts']);
+    } finally {
+      fs.unlinkSync(probe);
+    }
+  });
+  it('self-check: a type-only import is not followed', () => {
+    const probe = path.join(gameDir, '__clock_probe__.ts');
+    fs.writeFileSync(probe, "import type { FrameCtx } from '../app/loop';\nexport type F = FrameCtx;\n");
+    try {
+      expect(chainTo(probe, GAME_TIME)).toBeNull();
+    } finally {
+      fs.unlinkSync(probe);
+    }
   });
 });

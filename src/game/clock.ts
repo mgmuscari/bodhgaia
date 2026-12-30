@@ -17,6 +17,13 @@ export interface GameClock {
   setHour(hour: number, wallMs: number): void;
 }
 
+/** What a game-side controller tells time by — ONE required dep (power, the economy): in-game seconds at a wall
+ *  time, and the wall time of the game's latest advance. Both from the same game's clock; no fallback. */
+export interface GameTime {
+  secAt(wallMs: number): number;
+  now(): number;
+}
+
 export function createGameClock(): GameClock {
   let offsetSec = 0;
   const sec = (wallMs: number): number => wallMs / 1000 + offsetSec;
