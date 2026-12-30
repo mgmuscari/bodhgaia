@@ -14,6 +14,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 dist/
+dist-headless/
 build/
 .eggs/
 *.egg
