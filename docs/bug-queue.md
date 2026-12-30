@@ -40,6 +40,10 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
   T % 50 === 0 the civic cadence and revival run twice. 1.4.0 behaviour; fixing it moves a rule (and the world hash
   of any resumed run). Fix: save the NEXT tick to fire (`tickCount`), with a SAVE_VERSION migration note (an older
   save's `tick` + 1).
+- **The learning map doesn't round-trip exactly through save/load (found 2026-12-29, verifier, headless-sim-bundle).**
+  Resuming a save changes a few `live.maps.learning` values (e.g. 22→20, 44→40) — in 1.4.0 and the new build alike, so
+  pre-existing. Likely a quantization or clamp on capture/restore (`captureLive`/`restoreLive`) or a re-derivation on
+  resume. Not fixed in the headless PR (it would move the save digest of any resumed run).
 - **Unhoused as people (Maddy 2026-10-21)** — branch `unhoused-people`: ✅ fuller days, ✅ evictions you can see,
   ✅ meals against the cold and evictions against belonging (unhoused-residents.md). Living in cars: not chosen.
   ✅ Street garbage: eviction piles stay until a sanitation depot's trucks or the neighbours (Mutual Aid) clear them.
