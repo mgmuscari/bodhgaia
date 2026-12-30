@@ -284,3 +284,19 @@ export function restoreLive(live: AmbientState, saved: SaveV1['live'], mapWidth:
   }
   live.unhoused = pool;
 }
+
+// ── digest ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A canonical digest of a save's game state: FNV-1a over its JSON, less what is not the game (`savedAt`, the
+ *  `camera`, the slot `name`). Covers what hashWorld misses — tech, civic, the economy run, the live stocks, the
+ *  batteries and the tick — so a parity check catches a rule that moved anywhere, not only on the map. */
+export function saveDigest(save: SaveV1): string {
+  const { savedAt: _t, camera: _c, name: _n, ...game } = save;
+  const text = JSON.stringify(game);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}

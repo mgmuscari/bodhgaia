@@ -1,10 +1,14 @@
 {
-  "_doc": "hashWorld after 120 fixed sim ticks (ticks 0..119) at 128x128, standard mode, no save, in-game clock at second 0 (06:00). Recorded from the pre-src/game composition: createCity + createLive + createPowerController + createHealthController + createSimTick, exactly as src/main.ts wired them at release 1.4.0. NEVER re-pin: a moved value means a changed rule.",
+  "_doc": "Recorded from tests/game/reference.ts — the release-1.4.0 composition main.ts wired by hand — at 128x128, standard mode, no save, clock offset 0 (06:00). `world` is hashWorld (map + parcels); `save` is saveDigest(captureGame(...)) (tech, civic, econ, live stocks, batteries, tick too). `sim`: 120 fixed ticks (0..119), nothing else. `frames`: main's frame order at 30 Hz for `frameSeconds` of wall time (~3 in-game hours: power hours, economy hours, sim, live steps, death costs), phase-B hourly closures excluded. NEVER re-pin: a moved value is a changed rule.",
   "size": 128,
   "ticks": 120,
-  "seeds": {
-    "bodhi": { "start": "444dd941", "after": "bf258c5c" },
-    "oakland": { "start": "11c3054b", "after": "dca88aab" },
-    "acorn": { "start": "196c71da", "after": "60b4b8ea" }
+  "frameSeconds": 20,
+  "sim": {
+    "bodhi": { "start": { "world": "444dd941", "save": "9eb00d9f" }, "after": { "world": "bf258c5c", "save": "aa98a6a1" } },
+    "oakland": { "start": { "world": "11c3054b", "save": "78b88faa" }, "after": { "world": "dca88aab", "save": "e8da0034" } },
+    "acorn": { "start": { "world": "196c71da", "save": "ad9a913f" }, "after": { "world": "60b4b8ea", "save": "faed6476" } }
+  },
+  "frames": {
+    "bodhi": { "world": "d99b658b", "save": "5c0545ab" }
   }
 }
