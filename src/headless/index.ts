@@ -36,16 +36,18 @@ const session = (h: number): Session => {
   return s;
 };
 
-/** A new city from a seed: `size`×`size` tiles; `modeJson` (optional) is {"difficulty":"gentle|standard|hard","sandbox":bool}. */
-export function createWorld(seed: string, size: number, modeJson?: string): number {
+/** A new city from a seed: `size`×`size` tiles, born at host wall time `nowMs` (the clock advance will be called
+ *  on — the economy and the grid count hours from it); `modeJson` (optional) is
+ *  {"difficulty":"gentle|standard|hard","sandbox":bool}. */
+export function createWorld(seed: string, size: number, nowMs: number, modeJson?: string): number {
   const mode = modeJson ? parseMode(JSON.parse(modeJson)) : undefined;
-  return open(createGame({ seed, size: { width: size, height: size }, save: null, mode, caps: {} }));
+  return open(createGame({ seed, size: { width: size, height: size }, save: null, mode, caps: {}, bornAt: nowMs }));
 }
 
-/** A city from a save (SaveV1 JSON, any version parseSave migrates). */
-export function load(saveJson: string): number {
+/** A city from a save (SaveV1 JSON, any version parseSave migrates), born at host wall time `nowMs`. */
+export function load(saveJson: string, nowMs: number): number {
   const save = parseSave(saveJson);
-  return open(createGame({ seed: save.seed, size: { width: save.width, height: save.height }, save, caps: {} }));
+  return open(createGame({ seed: save.seed, size: { width: save.width, height: save.height }, save, caps: {}, bornAt: nowMs }));
 }
 
 /** The save, as JSON. `savedAt` (ms since epoch) is the host's: pure code has no clock. */

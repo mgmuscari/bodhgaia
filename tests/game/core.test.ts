@@ -39,14 +39,14 @@ describe('createGame: core parity with the 1.4.0 composition', () => {
 
 describe('createGame: the host-facing surface', () => {
   it('a fresh game queues the grid publish and the inherited crisis; a drain empties the queue', () => {
-    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     const first = g.drainEvents();
     expect(first.some((e) => e.kind === 'power')).toBe(true);
     expect(g.drainEvents()).toEqual([]);
   });
 
   it('coalesces dirty to one per drain, and reports cadence ticks', () => {
-    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     g.drainEvents();
     g.stepSim(60);
     const ev = g.drainEvents();
@@ -68,32 +68,32 @@ describe('createGame: the host-facing surface', () => {
   });
 
   it('two games in one context keep their own clocks', () => {
-    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startHour: 0 });
-    const b = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startHour: 0, startMs: 0 });
+    const b = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     expect(a.clock.hour(0)).toBe(0);
     expect(b.clock.hour(0)).toBe(6);
   });
 
   it('save → load round-trips the world and the save digest — even saved again before a tick fires', () => {
-    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     a.stepSim(60);
     const s = a.capture();
-    const b = createGame({ seed: 'ignored', size: { width: 16, height: 16 }, save: JSON.parse(JSON.stringify(s)), caps: {} });
+    const b = createGame({ seed: 'ignored', size: { width: 16, height: 16 }, save: JSON.parse(JSON.stringify(s)), caps: {}, startMs: 0 });
     expect(hashWorld(b.city.world)).toBe(hashWorld(a.city.world));
     expect(saveDigest(b.capture())).toBe(saveDigest(s));
     expect(b.name).toBe(a.name);
   });
 
   it('a resumed game reports its saved tick before any tick fires (capture and repair stamps read it)', () => {
-    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     a.stepSim(77);
-    const b = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: a.capture(), caps: {} });
+    const b = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: a.capture(), caps: {}, startMs: 0 });
     expect(b.tick).toBe(76);
     expect(b.capture().tick).toBe(76);
   });
 
   it("the tool path credits a repair to its tile's neighbourhood, stamped with the tick", () => {
-    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     for (const n of TECH_TREE) g.city.tech.grant(n.id);
     g.economy.wallet.funds = 10_000_000;
     g.city.tech.effort = 100_000;
@@ -114,7 +114,7 @@ describe('createGame: the host-facing surface', () => {
 
   it('prices every tool by the city mode: hard costs more than standard, gentle less', () => {
     const spent = (mode?: CityMode): number => {
-      const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, mode });
+      const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, mode, startMs: 0 });
       g.economy.wallet.funds = 1_000_000;
       const before = g.economy.wallet.funds;
       for (let y = 2; y < 60; y++) for (let x = 2; x < 60; x++) if (g.applyTool(`build-${BuiltKind.RoadStreet}`, x, y).ok) return before - g.economy.wallet.funds;
@@ -127,7 +127,7 @@ describe('createGame: the host-facing surface', () => {
   });
 
   it('takeChanged reports once after ANY sim tick (the dock tracks effort per tick, not per cadence)', () => {
-    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     expect(g.takeChanged()).toBe(false);
     g.stepSim(1); // tick 0: no cadence, no simTick event
     expect(g.drainEvents().some((e) => e.kind === 'simTick')).toBe(false);
@@ -136,7 +136,7 @@ describe('createGame: the host-facing surface', () => {
   });
 
   it('cityHomes counts the residential parcels a seed generates (the seed chooser)', () => {
-    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     const homes = cityHomes('bodhi', { width: 64, height: 64 });
     expect(homes).toBeGreaterThan(0);
     const parcels = g.city.world.parcels;
@@ -146,15 +146,15 @@ describe('createGame: the host-facing surface', () => {
   it('a game given a profiler times its own phases of an advance', () => {
     let t = 0;
     const prof = createFrameProfile(() => (t += 1), 8);
-    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, prof });
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0, prof });
     g.advance(1000 / 30);
     prof.endFrame();
     const r = prof.report();
     for (const k of ['power', 'econ', 'sim', 'live']) expect(r[k], k).toBeGreaterThan(0);
   });
 
-  it('without startMs, the clocks anchor on the first advance: a slow boot fires no catch-up ticks', () => {
-    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+  it('born at a host epoch (no startMs), the clocks anchor on the first advance: a slow boot fires no catch-up ticks', () => {
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, bornAt: 0 });
     g.advance(5000); // seconds after create (a slow boot, a JIT-off createWorld): anchors, fires nothing
     expect(g.tick).toBe(0);
     expect(g.takeChanged()).toBe(false);
@@ -163,8 +163,41 @@ describe('createGame: the host-facing surface', () => {
     expect(g.tick).toBe(1);
   });
 
+  it('a host epoch far from 0 (bornAt): the first advance runs no economy hour, no autosave, no tick', () => {
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, bornAt: 3.6e8 });
+    g.drainEvents();
+    g.advance(3.6e8 + 33);
+    const ev = g.drainEvents();
+    expect(ev.filter((e) => e.kind === 'hour')).toEqual([]);
+    expect(ev.filter((e) => e.kind === 'autosave')).toEqual([]);
+    expect(g.tick).toBe(0);
+    expect(g.economy.run().state.tick).toBe(0);
+  });
+
+  it('the same with the host wall clock (wallNow) far from 0', () => {
+    let now = 3.6e8;
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, wallNow: () => now });
+    g.drainEvents();
+    now += 33;
+    g.advance(now);
+    expect(g.drainEvents().some((e) => e.kind === 'hour' || e.kind === 'autosave')).toBe(false);
+    expect(g.economy.run().state.tick).toBe(0);
+  });
+
+  it('advance steps its phases in order: power hour → economy hour → sim → live', () => {
+    const log: string[] = [];
+    const prof = { phase: <T>(name: string, fn: () => T): T => (log.push(name), fn()) };
+    const g = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0, prof });
+    g.advance(1000 / 30);
+    expect(log).toEqual(['power', 'econ', 'sim', 'live']);
+    log.length = 0;
+    g.live.on = false;
+    g.advance(2000 / 30);
+    expect(log).toEqual(['power', 'econ', 'sim']); // life off: no live step
+  });
+
   it('an unknown tool is refused without touching the world', () => {
-    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     const before = hashWorld(g.city.world);
     expect(g.applyTool('build-99999' as never, 3, 3)).toEqual({ ok: false, reason: 'unknown-tool' });
     expect(hashWorld(g.city.world)).toBe(before);

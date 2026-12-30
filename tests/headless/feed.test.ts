@@ -157,10 +157,10 @@ describe('the feed: agents', () => {
 
 describe('the bridge surface (globalThis.Bodhgaia)', () => {
   it('createWorld → stepSim → save → load round-trips the world hash and the digest', () => {
-    const h = B.createWorld('bodhi', SIZE);
+    const h = B.createWorld('bodhi', SIZE, 0);
     B.stepSim(h, 60);
     const json = B.save(h, 123);
-    const h2 = B.load(json);
+    const h2 = B.load(json, 0);
     expect(B.hash(h2)).toBe(B.hash(h));
     expect(B.digest(h2)).toBe(B.digest(h));
     expect(JSON.parse(B.info(h2))).toMatchObject({ width: SIZE, height: SIZE, chunkCols: SIZE / CHUNK, seed: 'bodhi', tick: 59 });
@@ -170,7 +170,7 @@ describe('the bridge surface (globalThis.Bodhgaia)', () => {
   });
 
   it('applyTool returns 0 or the TOOL_REASONS code the contract names', () => {
-    const h = B.createWorld('bodhi', SIZE);
+    const h = B.createWorld('bodhi', SIZE, 0);
     const reasons = JSON.parse(B.contract()).toolReasons as string[];
     expect(reasons[B.applyTool(h, 'build-1', -5, -5)]).toBe('out-of-bounds');
     expect(reasons[B.applyTool(h, 'nope', 1, 1)]).toBe('unknown-tool');
@@ -178,8 +178,8 @@ describe('the bridge surface (globalThis.Bodhgaia)', () => {
   });
 
   it('createWorld takes a mode', () => {
-    const a = B.createWorld('bodhi', SIZE, JSON.stringify({ difficulty: 'hard', sandbox: false }));
-    const b = createGame({ seed: 'bodhi', size: { width: SIZE, height: SIZE }, save: null, caps: {}, mode: { difficulty: 'hard', sandbox: false } });
+    const a = B.createWorld('bodhi', SIZE, 0, JSON.stringify({ difficulty: 'hard', sandbox: false }));
+    const b = createGame({ seed: 'bodhi', size: { width: SIZE, height: SIZE }, save: null, caps: {}, mode: { difficulty: 'hard', sandbox: false }, bornAt: 0 });
     expect(B.digest(a)).toBe(saveDigest(b.capture()));
   });
 
@@ -199,7 +199,7 @@ describe('the bridge surface (globalThis.Bodhgaia)', () => {
   });
 
   it('snapshotChanges carries the drained events as JSON', () => {
-    const h = B.createWorld('bodhi', SIZE);
+    const h = B.createWorld('bodhi', SIZE, 0);
     const f = B.snapshotChanges(h);
     const ev = JSON.parse(f.events) as { kind: string }[];
     expect(ev.some((e) => e.kind === 'power')).toBe(true);

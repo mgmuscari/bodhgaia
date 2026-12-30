@@ -54,7 +54,21 @@ export type GameEvent =
 /** Every GameEvent kind, in a stable order (the bridge contract publishes it). */
 export const GAME_EVENT_KINDS = ['news', 'dirty', 'power', 'simTick', 'practiceGranted', 'hour', 'pulse', 'autosave', 'live'] as const satisfies readonly GameEvent['kind'][];
 
-export interface GameDeps {
+/** When the game is born, on the host's wall clock — REQUIRED, one way: power, the economy and the opening's hour
+ *  read it before the first advance, so a silent 0 would make a host's first advance (a big epoch) catch up hours. */
+export type GameBirth =
+  /** Tests and fixtures: the sim's first dt is measured from `startMs` (1.4.0's frame start). */
+  | { startMs: number; bornAt?: never; wallNow?: () => number }
+  /** A host with no wall clock to lend (the headless bundle): born at `bornAt`; every clock anchors on the first
+   *  advance — no ticks, no live catch-up for the time before it. */
+  | { startMs?: never; bornAt: number; wallNow?: never }
+  /** A host with a wall clock (the web): born at wallNow(); the sim anchors on the first advance; the live layer
+   *  restarts its clock from wallNow() (turned on, a tab back). */
+  | { startMs?: never; bornAt?: never; wallNow: () => number };
+
+export type GameDeps = GameBase & GameBirth;
+
+interface GameBase {
   /** The asked-for seed (a save's own seed wins). */
   seed: string;
   /** The world size (a save's own size wins). */
@@ -64,15 +78,8 @@ export interface GameDeps {
   mode?: CityMode;
   /** The live layer's perf ceilings. */
   caps: Partial<LiveCaps>;
-  /** Wall ms the sim's first dt is measured from. Omitted (the hosts): the clocks anchor on the FIRST advance, which
-   *  fires no ticks — a slow boot or a JIT-off createWorld never turns into catch-up ticks. Given: today's semantics
-   *  (tests, fixtures). */
-  startMs?: number;
   /** Start the in-game clock at this hour (a new city opens at night). Default: 06:00 at second 0. */
   startHour?: number;
-  /** The host's wall clock, read only when the live layer restarts its own clock (turned on, a tab back). Default:
-   *  the latest advance's wall time. */
-  wallNow?: () => number;
   /** DEV: time each phase of an advance. */
   prof?: { phase<T>(name: string, fn: () => T): T };
 }
@@ -116,7 +123,7 @@ export function cityHomes(seed: string, size: { width: number; height: number },
 export function createGame(deps: GameDeps): Game {
   const { save } = deps;
   // the wall time the game is born at: what power, the economy and the opening's hour read before the first advance
-  let nowMs = deps.startMs ?? deps.wallNow?.() ?? 0;
+  let nowMs = deps.startMs ?? deps.bornAt ?? deps.wallNow!();
   const clock = createGameClock();
   if (deps.startHour !== undefined) clock.setHour(deps.startHour, nowMs);
   const time: GameTime = { secAt: clock.sec, now: () => nowMs };
