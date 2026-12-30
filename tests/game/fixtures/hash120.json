@@ -1,0 +1,10 @@
+{
+  "_doc": "hashWorld after 120 fixed sim ticks (ticks 0..119) at 128x128, standard mode, no save, in-game clock at second 0 (06:00). Recorded from the pre-src/game composition: createCity + createLive + createPowerController + createHealthController + createSimTick, exactly as src/main.ts wired them at release 1.4.0. NEVER re-pin: a moved value means a changed rule.",
+  "size": 128,
+  "ticks": 120,
+  "seeds": {
+    "bodhi": { "start": "444dd941", "after": "bf258c5c" },
+    "oakland": { "start": "11c3054b", "after": "dca88aab" },
+    "acorn": { "start": "196c71da", "after": "60b4b8ea" }
+  }
+}
