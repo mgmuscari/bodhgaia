@@ -20,6 +20,10 @@ echo "hashes: jsc, JIT off and on" >&2
 "$JSC" --useJIT=false "$BUNDLE" -- hash "${SEEDS[@]}" | sed 's/^/{"jit":false,"r":/; s/$/}/' >"$OUT/hash.jsonl"
 "$JSC" "$BUNDLE" -- hash "${SEEDS[@]}" | sed 's/^/{"jit":true,"r":/; s/$/}/' >>"$OUT/hash.jsonl"
 
+echo "selfTest(): jsc, JIT off and on" >&2
+"$JSC" --useJIT=false "$BUNDLE" -- selftest | sed 's/^/{"jit":false,"r":/; s/$/}/' >"$OUT/selftest.jsonl"
+"$JSC" "$BUNDLE" -- selftest | sed 's/^/{"jit":true,"r":/; s/$/}/' >>"$OUT/selftest.jsonl"
+
 echo "frames (the live layer): jsc JIT off/on, and node (V8) on the same bundle" >&2
 "$JSC" --useJIT=false "$BUNDLE" -- frames "${SEEDS[@]}" | sed 's/^/{"engine":"jsc-nojit","r":/; s/$/}/' >"$OUT/frames.jsonl"
 "$JSC" "$BUNDLE" -- frames "${SEEDS[@]}" | sed 's/^/{"engine":"jsc","r":/; s/$/}/' >>"$OUT/frames.jsonl"

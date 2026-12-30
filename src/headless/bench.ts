@@ -7,6 +7,8 @@
 //   jsc [--useJIT=false] bodhgaia-bench.js -- hash bodhi oakland acorn
 
 import * as B from './index';
+import { createGame } from '../game/game';
+import { createFeed } from './feed';
 
 declare const preciseTime: (() => number) | undefined;
 declare const print: ((s: string) => void) | undefined;
@@ -30,25 +32,42 @@ const FRAME = 1000 / 30;
 const WARM_FRAMES = 300; // 10 s of life: the agents fill in before anything is timed
 const FRAMES = 150; // 5 s timed
 
+// The bench drives what the bridge's calls drive (createGame born at the host's time, createFeed, advance, capture)
+// directly, so it can time the feed's two halves: the tile diff and the agent pack.
 export function bench(size: number): void {
-  let h = 0;
-  const createWorld = time(() => (h = B.createWorld('bodhi', size, 0)));
-  const feedFirst = time(() => void B.snapshotChanges(h));
+  const phases: Record<string, number> = {};
+  const prof = {
+    phase<T>(name: string, fn: () => T): T {
+      const t0 = clock();
+      try {
+        return fn();
+      } finally {
+        phases[name] = (phases[name] ?? 0) + clock() - t0;
+      }
+    },
+  };
+  let game!: ReturnType<typeof createGame>;
+  const createWorld = time(() => (game = createGame({ seed: 'bodhi', size: { width: size, height: size }, save: null, caps: {}, bornAt: 0 })));
+  const feedSrc = createFeed(game, prof);
+  const feedFirst = time(() => void feedSrc.snapshotChanges());
   let t = 0;
-  for (let k = 0; k < WARM_FRAMES; k++) B.advance(h, (t += FRAME));
-  B.snapshotChanges(h);
+  for (let k = 0; k < WARM_FRAMES; k++) game.advance((t += FRAME));
+  feedSrc.snapshotChanges();
+  for (const k of Object.keys(phases)) delete phases[k];
   const adv: number[] = [];
   const feed: number[] = [];
   let agents = 0;
   for (let k = 0; k < FRAMES; k++) {
-    adv.push(time(() => B.advance(h, (t += FRAME))));
-    feed.push(time(() => (agents = B.snapshotChanges(h).agentCount)));
+    adv.push(time(() => game.advance((t += FRAME))));
+    feed.push(time(() => (agents = feedSrc.snapshotChanges().agentCount)));
   }
+  const tiles = (phases.tiles ?? 0) / FRAMES;
+  const agentPack = (phases.agents ?? 0) / FRAMES;
   // 100 ticks: ten ecology cadences and two civic ones (the median of single ticks is the cheap off-cadence tick)
   const tick: number[] = [];
-  for (let k = 0; k < 100; k++) tick.push(time(() => B.stepSim(h, 1)));
+  for (let k = 0; k < 100; k++) tick.push(time(() => game.stepSim(1)));
   const save: number[] = [];
-  for (let k = 0; k < 5; k++) save.push(time(() => void B.save(h)));
+  for (let k = 0; k < 5; k++) save.push(time(() => void JSON.stringify(game.capture())));
   // one second of play: 30 advances at 30 Hz (they carry the ~10 sim ticks and the 30 live steps) + 30 feeds
   const perSecond = 30 * mean(adv) + 30 * mean(feed);
   emit({
@@ -58,12 +77,11 @@ export function bench(size: number): void {
     createWorld: r2(createWorld),
     stepSim1: { mean: r2(mean(tick)), max: r2(Math.max(...tick)) },
     advance: { median: r2(median(adv)), mean: r2(mean(adv)), max: r2(Math.max(...adv)) },
-    feedSteady: { median: r2(median(feed)), mean: r2(mean(feed)) },
+    feedSteady: { median: r2(median(feed)), mean: r2(mean(feed)), tiles: r2(tiles), agents: r2(agentPack) },
     feedFirst: r2(feedFirst),
     save: r2(median(save)),
     perSecond: r2(perSecond),
   });
-  B.dispose(h);
 }
 
 export function hashes(seeds: string[]): void {
@@ -92,3 +110,4 @@ const cmd = args.shift();
 if (cmd === 'bench') for (const s of args) bench(Number(s));
 else if (cmd === 'hash') hashes(args);
 else if (cmd === 'frames') frames(args);
+else if (cmd === 'selftest') emit({ kind: 'selftest', ...JSON.parse(B.selfTest()) });
