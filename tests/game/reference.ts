@@ -20,26 +20,33 @@ import { learningLift, learningNear, stepLearning } from '../../src/live/school'
 import { travelModes } from '../../src/live/stats';
 import { displaceFromHomes } from '../../src/live/fields/occupancy';
 import { neighborhoodVoice } from '../../src/civic/voice';
-import { captureGame, saveDigest } from '../../src/save/snapshot';
+import { captureGame, saveDigest, type SaveV1 } from '../../src/save/snapshot';
+import { applyTool, toolDef, FUNDS_PER_COST, type ApplyResult, type ToolId } from '../../src/tools/tools';
+import { scaleCost, scaleFunds } from '../../src/engine/mode';
+import { isRepairTool } from '../../src/ui/repairTools';
+import type { LiveEvent } from '../../src/live/types';
 
 /** Wall seconds → in-game seconds with no opening offset (gameSec at offset 0). */
 const sec = (ms: number): number => ms / 1000;
 
-export function referenceGame(seed: string, size: number) {
+export function referenceGame(seed: string, size: number, save: SaveV1 | null = null) {
   let nowMs = 0;
-  const city = createCity({ seed, size: { width: size, height: size }, save: null });
+  /** How often each moved-for-ownership rule ran (test-side probes; production carries none). */
+  const ran = { power: 0, built: 0, granted: 0, displaced: 0, jobsLift: [] as number[] };
+  const city = createCity({ seed, size: { width: size, height: size }, save });
   const { world, tech, civic, mode, sim: deps } = city;
   const live = createLive({
     seed,
     map: world.map,
     parcels: world.parcels,
     caps: {},
-    saved: null,
+    saved: save?.live ?? null,
+    legacyDisplaced: save?.econ.state.displaced ?? 0,
     practices: () => tech.effects(),
     hour: () => gameClock(sec(nowMs)).hour,
     now: () => nowMs,
   });
-  const power = createPowerController({ map: world.map, parcels: world.parcels, publish: () => {}, practices: () => tech.effects(), nowSec: () => sec(nowMs), secAt: sec });
+  const power = createPowerController({ map: world.map, parcels: world.parcels, publish: () => void ran.power++, practices: () => tech.effects(), storage: new Map(save?.power?.storage ?? []), nowSec: () => sec(nowMs), secAt: sec });
   const economy = createEconomyController({
     sandbox: mode.sandbox,
     map: world.map,
@@ -58,17 +65,23 @@ export function referenceGame(seed: string, size: number) {
         w += occ;
         sum += occ * learningLift(learningNear(live.state, world.map, h.x, h.y));
       }
-      return w > 0 ? sum / w : 1;
+      const lift = w > 0 ? sum / w : 1;
+      ran.jobsLift.push(lift);
+      return lift;
     },
-    initial: null,
+    initial: save?.econ ?? null,
     voiceAt: (t) => neighborhoodVoice(civic, deps.partition, t),
-    displace: (amount, protectionAt) => displaceFromHomes(live.state, world.map, amount, protectionAt),
+    displace: (amount, protectionAt) => {
+      ran.displaced += amount;
+      return displaceFromHomes(live.state, world.map, amount, protectionAt);
+    },
     autosave: () => {},
     built: () => {
+      ran.built++;
       power.recompute();
       live.recomputePlantEmitters();
     },
-    ui: { practiceGranted: () => void power.recompute(), hourRefreshed: () => {}, pulse: () => {} },
+    ui: { practiceGranted: () => (ran.granted++, void power.recompute()), hourRefreshed: () => {}, pulse: () => {} },
     nowSec: () => sec(nowMs),
     secAt: sec,
   });
@@ -85,12 +98,35 @@ export function referenceGame(seed: string, size: number) {
   });
   health.recompute();
   live.state.events = []; // createEventsController starts the collection
-  const sim = createSimTick({ sim: deps, startTick: 0, power, live, overlays: { onSimTick: () => {} }, health, pulse: { tick: () => {} }, restore: () => ({ refresh: () => {} }), markDirty: () => {} });
+  const sim = createSimTick({ sim: deps, startTick: save?.tick ?? 0, power, live, overlays: { onSimTick: () => {} }, health, pulse: { tick: () => {} }, restore: () => ({ refresh: () => {} }), markDirty: () => {} });
   let last = 0;
   const capture = () =>
     captureGame({ seed, world, tech, civic, econ: economy.run(), live: live.state, power: { storage: power.grid().storage }, tick: sim.tick(), camera: { x: 0, y: 0, zoom: 1 }, mode });
+  /** main's tool path (app/tools.ts applyAt + main.ts's placed/siteLaid/repaired), less the feedback. */
+  const tool = (id: ToolId, tx: number, ty: number): ApplyResult => {
+    const base = toolDef(id)!;
+    const def = mode.difficulty === 'standard' ? base : { ...base, cost: scaleCost(base.cost, mode), funds: scaleFunds(base.funds ?? base.cost * FUNDS_PER_COST, mode) };
+    const r = applyTool(world, tech, def, tx, ty, economy.wallet);
+    if (def.id === 'inspect' || !r.ok) return r;
+    if (r.site) economy.startBuild(r.site);
+    power.recompute();
+    live.recomputePlantEmitters();
+    if (isRepairTool(def)) deps.civic.recordRepair(deps.partition.tileToNeighborhood[world.map.idx(tx, ty)] ?? 0, sim.tick());
+    return r;
+  };
   return {
     world,
+    tech,
+    civic,
+    live,
+    economy,
+    partition: () => deps.partition,
+    ran,
+    applyTool: tool,
+    /** One economy hour, as the hour clock would run it. */
+    runHour: () => economy.runHour(),
+    /** A live event, as the live layer would push it (drained by the next frame). */
+    pushEvent: (e: LiveEvent) => live.state.events!.push(e),
     /** n fixed ticks, nothing else (the sim alone). */
     stepSim(n: number) {
       for (let i = 0; i < n; i++) sim.advance(SIM_TICK_MS);
@@ -106,6 +142,7 @@ export function referenceGame(seed: string, size: number) {
       const events = live.state.events!.splice(0);
       if (events.length > 0) handleEvents(events, { map: world.map, live: live.state, civic, partition: () => deps.partition, mourn: (n) => economy.mourn(n), news: () => {} });
     },
+    capture,
     hashes: () => ({ world: hashWorld(world), save: saveDigest(capture()) }),
   };
 }
