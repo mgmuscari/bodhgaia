@@ -159,10 +159,15 @@ Gates: `npx vitest run`, `npm run typecheck`, `npm run build`, `npm run build:he
 1. **Guard.** RED: `tests/architecture.test.ts` gains `src/game` and `src/headless`, scanned fail-closed, with
    the DOM and timer globals banned. It fails until a file exists that would violate it (self-check fixture,
    like the existing guard self-check).
-2. **Game core parity.** RED: `tests/game/core.test.ts`. `createGame` plus `stepSim(120)` gives the same
-   `hashWorld` as the existing `createCity` + `simTick` ×120 path. Pin it against the existing N=120 gate.
+2. **Game core parity.** RED: `tests/game/core.test.ts`. No world-hash golden exists yet: the N=120 test at
+   `tests/civic/compose.test.ts:71` compares a run against a second run. So *first*, in its own commit,
+   record a `hashWorld` fixture from the current `createCity` + `simTick` ×120 path for seeds `bodhi`,
+   `oakland` and `acorn` at size 128. Then `createGame` plus `stepSim(120)` must match that fixture.
+   Transitive no-DOM use through `src/app/*` and `ui/lighting.ts` is gated by item 5's bare-context smoke
+   test, not by the allowlist.
 3. **main.ts uses Game.** RED: a test asserting `src/main.ts` contains no `createCity(`, `createSimTick(` or
-   `createLive(` (phase A), and no `createRng(seed).fork(` (phase B).
+   `createLive(` (phase A), and no `createRng(seed).fork(` (phase B), except the cosmetic `'city-name'` and
+   `'opening-night'` forks.
 4. **Hour parity.** RED: `tests/game/hours.test.ts`. For a fixed seed with disasters on, `runHour` over 48
    hours yields the same event sequence and `hashWorld` as a fixture recorded from the *current* `main.ts`
    closures **before** they move (record first, in its own commit).
