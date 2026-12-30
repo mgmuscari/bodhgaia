@@ -39,7 +39,7 @@ export function referenceGame(seed: string, size: number) {
     hour: () => gameClock(sec(nowMs)).hour,
     now: () => nowMs,
   });
-  const power = createPowerController({ map: world.map, parcels: world.parcels, publish: () => {}, practices: () => tech.effects(), nowSec: () => sec(nowMs) });
+  const power = createPowerController({ map: world.map, parcels: world.parcels, publish: () => {}, practices: () => tech.effects(), nowSec: () => sec(nowMs), secAt: sec });
   const economy = createEconomyController({
     sandbox: mode.sandbox,
     map: world.map,
@@ -70,6 +70,7 @@ export function referenceGame(seed: string, size: number) {
     },
     ui: { practiceGranted: () => void power.recompute(), hourRefreshed: () => {}, pulse: () => {} },
     nowSec: () => sec(nowMs),
+    secAt: sec,
   });
   const health = createHealthController({
     map: world.map,

@@ -22,6 +22,7 @@ function setup() {
     parcels,
     publish: (anchors) => published.push(anchors),
     nowSec: () => t,
+    secAt: (ms: number) => ms / 1000,
   });
   return { map, parcels, power, published, setT: (s: number) => (t = s) };
 }
@@ -74,7 +75,7 @@ describe('the batteries are banked hour by hour', () => {
     placeParcel(map, parcels, { x: 1, y: 0, width: 1, height: 1, kind: BuiltKind.EnergyNode });
     placeParcel(map, parcels, { x: 2, y: 0, width: 1, height: 1, kind: BuiltKind.HouseSingle });
     let t = 12.5 * HOUR_SEC;
-    const power = createPowerController({ map, parcels, publish: () => {}, nowSec: () => t, storage });
+    const power = createPowerController({ map, parcels, publish: () => {}, nowSec: () => t, secAt: (ms: number) => ms / 1000, storage });
     return { power, node: map.idx(1, 0), setT: (s: number) => (t = s) };
   };
 

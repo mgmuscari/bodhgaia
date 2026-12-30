@@ -24,7 +24,6 @@ import { economyLine } from '../ui/economyContent';
 import { budgetView, type BudgetView } from '../ui/budgetContent';
 import { indicatorLines, type IndicatorReading } from '../economy/indicators';
 import { gameClock } from '../ui/lighting';
-import { gameSec } from '../ui/gameTime';
 import type { Wallet } from '../tools/tools';
 
 /** Autosave every this many in-game hours (and whenever the tab is hidden or closed — see app/saves). */
@@ -73,10 +72,10 @@ export interface EconomyDeps {
   /** Called every AUTOSAVE_HOURS hours — the caller resolves the current autosave at call time. */
   autosave: () => void;
   ui: EconomyUi;
-  /** Seconds the in-game clock reads (default gameSec — wall time plus the opening's offset). */
-  nowSec?: () => number;
-  /** In-game seconds at a given wall time (default gameSec) — the game passes its own clock. */
-  secAt?: (wallMs: number) => number;
+  /** In-game seconds now, on the game's clock (src/game/clock.ts). Required: game rules never read the ui binding. */
+  nowSec: () => number;
+  /** In-game seconds at wall time `wallMs`, on the game's clock. */
+  secAt: (wallMs: number) => number;
   /** How organised the neighbourhood at a tile is, 0..1 (civic voice ÷ 255) — tenant organising. Default 0. */
   voiceAt?(tile: number): number;
   /** Take the hour's rent-displaced people out of real homes (live displaceFromHomes), sparing each home by its
@@ -126,8 +125,7 @@ export interface EconomyController {
 
 export function createEconomyController(deps: EconomyDeps): EconomyController {
   const { map, parcels, tech, civic, sim, live, ui } = deps;
-  const nowSec = deps.nowSec ?? ((): number => gameSec());
-  const secAt = deps.secAt ?? ((wallMs: number): number => gameSec(wallMs));
+  const { nowSec, secAt } = deps;
 
   const wellbeing01 = (): number =>
     Math.min(1, wellbeing({ parcels, ecoMeans: sim.ecoMeans, civicMeans: sim.civicMeans }) / 200);

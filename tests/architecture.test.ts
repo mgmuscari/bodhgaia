@@ -497,3 +497,23 @@ describe('architecture guard: the save format is headless', () => {
     expect(FORBIDDEN_MATH.test(code)).toBe(false);
   });
 });
+
+// The game tells time only through its own clock (src/game/clock.ts), injected. ui/gameTime is the VIEW's binding
+// (the renderer, the smog, the opening read the host-bound clock); game-side code importing it would let a binding
+// change a rule. Covers src/game and the controllers the game composes.
+const GAME_TIME_IMPORT = /\bfrom\s+['"][^'"]*\/ui\/gameTime['"]/;
+const gameDir = path.join(root, 'src/game');
+const CLOCKED_CONTROLLERS = ['src/app/power.ts', 'src/app/economy.ts', 'src/app/live.ts', 'src/app/health.ts'];
+
+describe('architecture guard: game rules never read the ui clock binding', () => {
+  for (const rel of [...tsFiles(gameDir).map((f) => path.relative(root, f)), ...CLOCKED_CONTROLLERS]) {
+    it(`${rel} does not import ui/gameTime`, () => {
+      const code = stripComments(fs.readFileSync(path.join(root, rel), 'utf8'));
+      expect(GAME_TIME_IMPORT.test(code), `${rel} imports ui/gameTime`).toBe(false);
+    });
+  }
+  it('self-check: GAME_TIME_IMPORT fires on the binding and stays silent on the game clock', () => {
+    expect(GAME_TIME_IMPORT.test("import { gameSec } from '../ui/gameTime'")).toBe(true);
+    expect(GAME_TIME_IMPORT.test("import { createGameClock } from '../game/clock'")).toBe(false);
+  });
+});
