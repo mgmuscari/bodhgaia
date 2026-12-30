@@ -61,6 +61,11 @@ export interface Game {
   `createLive({ now })`, `createPowerController({ nowSec })`). It never relies on the `performance.now()`
   default. The architecture guard scans `src/game/` fail-closed and bans `performance`, `window`, `document`,
   `localStorage`, `requestAnimationFrame` and `setTimeout`.
+- **Boundary by state ownership** (review, 2026-12-29). Every callback that mutates sim, economy, civic or live
+  state is a rule and lives in `Game`: `jobsLift`, health→`stepLearning`, `economy.built`,
+  `practiceGranted`→`power.recompute`, tools' `placed`/`siteLaid`/`repaired`, and the rule half of the
+  events controller's mourning (costs, belonging, grief). `app/tools.ts` calls `game.applyTool`. The game
+  clock's offset is owned by `Game`, and the ui reads it through the host.
 - **Callbacks become events.** `news.push`, `markDirty`, `mourn` and the camera `goTo` become `GameEvent`s
   (`{kind:'news', text} | {kind:'dirty'} | {kind:'focus', x, y}`…). `main.ts` drains them into the news
   ticker, the renderer and the camera. Swift drains them across the bridge.
@@ -86,7 +91,9 @@ advance(h, nowMs): void
 stepSim(h, n): void
 applyTool(h, toolId, tx, ty): number           // 0 ok, else a reason code (table exported)
 snapshotChanges(h): Feed
-kindTable(): string                            // JSON, once at boot: BuiltKind code → name, footprint, voxel hints
+contract(): string                             // JSON, once at boot: BRIDGE_VERSION, layer order + dtypes, agent
+                                               // columns + stride, and every code table (BuiltKind → name/footprint/
+                                               // voxel hints, agent kinds, tool reasons, event kinds)
 ```
 
 **Feed** is one plain object whose fields are typed arrays. JSC's C API reads them without a copy
@@ -96,7 +103,8 @@ kindTable(): string                            // JSON, once at boot: BuiltKind 
 |---|---|---|
 | `chunks` | `Int32Array` | dirty chunk indices (16×16 tiles, row-major chunk grid) |
 | `tiles` | `Uint16Array` | per dirty chunk, 256 tiles × stride 6: `elev` (quantized 0..1023), `water`, `landCover`, `built`, `deck`, `parcel` |
-| `agents` | `Float32Array` | stride 6: `x, y, hx, hy, kind, id`. Kind: car, cruiser, ped, train-cell, bird |
+| `agents` | `Float32Array` | stride 5: `x, y, hx, hy, kind`. Kind codes from `contract()`, covering every mover the web draws |
+| `agentIds` | `Uint32Array` | parallel ids (Float32 is exact only to 2^24) |
 | `agentCount` | number | rows in `agents` |
 | `events` | string | JSON of `drainEvents()`: small, rare, fine as JSON |
 
@@ -147,7 +155,7 @@ changes; the JSContext decision is not reopened.
 - **The live layer stays out of the hash.** The feed only *reads* `ambient` and the map.
 - **One-way-ish door: the bridge contract.** BuiltKind codes, the layer order and the strides become an ABI
   Swift compiles against. It is versioned (`BRIDGE_VERSION`). Swift reads names and footprints from
-  `kindTable()` instead of hardcoding enum numbers, so adding a kind is not a break, while renumbering one is.
+  `contract()` instead of hardcoding enum numbers, so adding a kind is not a break, while renumbering one is.
   Treat a contract change as a version bump plus a Swift change.
 - **`main.ts` migration is a wide refactor** across the game's root, with no new behavior. It is the cost of
   not duplicating the rules. It is reversible, and it is the riskiest step for the playtest loop.
