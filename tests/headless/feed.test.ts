@@ -155,6 +155,26 @@ describe('the feed: agents', () => {
   });
 });
 
+describe('the feed: the powered anchors (the dark blocks and red pips)', () => {
+  it('carries the grid on a feed after it was re-solved, and nothing otherwise', () => {
+    const g = newGame();
+    g.economy.wallet.funds = 1_000_000;
+    const feed = createFeed(g);
+    const first = feed.snapshotChanges(); // the birth solve
+    expect(first.powerChanged).toBe(true);
+    expect([...first.powered].sort((a, b) => a - b)).toEqual([...g.power.grid().poweredAnchors].sort((a, b) => a - b));
+    const quiet = feed.snapshotChanges();
+    expect(quiet.powerChanged).toBe(false);
+    expect(quiet.powered.length).toBe(0);
+    let placed = false;
+    for (let y = 2; y < SIZE - 4 && !placed; y++) for (let x = 2; x < SIZE - 4 && !placed; x++) placed = g.applyTool(`build-${BuiltKind.CoalPlant}`, x, y).ok;
+    expect(placed).toBe(true);
+    const after = feed.snapshotChanges(); // the tool path re-solved the grid
+    expect(after.powerChanged).toBe(true);
+    expect(after.powered.length).toBe(g.power.grid().poweredAnchors.size);
+  });
+});
+
 describe('the bridge surface (globalThis.Bodhgaia)', () => {
   it('createWorld → stepSim → save → load round-trips the world hash and the digest', () => {
     const h = B.createWorld('bodhi', SIZE, 0);
@@ -196,6 +216,7 @@ describe('the bridge surface (globalThis.Bodhgaia)', () => {
     expect(c.toolReasons[0]).toBe('ok');
     expect(c.eventKinds).toContain('news');
     expect(c.eventKinds).toContain('live');
+    expect(c.powered).toMatchObject({ dtype: 'int32' });
   });
 
   it('snapshotChanges carries the drained events as JSON', () => {

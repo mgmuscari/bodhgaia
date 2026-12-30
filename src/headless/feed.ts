@@ -62,6 +62,11 @@ export interface Feed {
   /** agentCount stable ids (per mover, for the life of the game). */
   agentIds: Uint32Array;
   agentCount: number;
+  /** True iff the grid was re-solved since the last feed (a 'power' event was drained) — then `powered` holds it. */
+  powerChanged: boolean;
+  /** When powerChanged: the tile index (y·width + x) of every powered anchor, ascending (a consumer whose anchor is
+   *  absent is dark — the web's red pip). Empty otherwise. */
+  powered: Int32Array;
   /** JSON of the game's drained events (GameEvent[]): small, rare, fine as JSON. */
   events: string;
 }
@@ -128,6 +133,7 @@ export function createFeed(game: Game): FeedSource {
   let agentBuf = new Float32Array(1024 * AGENT_STRIDE);
   let kindBuf = new Uint16Array(1024);
   let idBuf = new Uint32Array(1024);
+  let poweredBuf = new Int32Array(256);
 
   const ids = new WeakMap<object, number>();
   let nextId = 1;
@@ -222,6 +228,21 @@ export function createFeed(game: Game): FeedSource {
       for (const f of st.birds) for (const b of f.birds) put('bird', idOf(b), { x: b.x + 0.5, y: b.y + 0.5, hx: b.vx, hy: b.vy });
       if (st.wanderer) put('wanderer', idOf(st.wanderer), wandererPose(st.wanderer, alpha));
 
+      // the grid: only after a re-solve (the web re-publishes it on the same event)
+      const events = game.drainEvents();
+      let powered = 0;
+      const powerChanged = events.some((e) => e.kind === 'power');
+      if (powerChanged) {
+        const anchors = [...game.power.grid().poweredAnchors].sort((a, b) => a - b);
+        if (anchors.length > poweredBuf.length) {
+          let cap = poweredBuf.length;
+          while (cap < anchors.length) cap *= 2;
+          poweredBuf = new Int32Array(cap);
+        }
+        poweredBuf.set(anchors);
+        powered = anchors.length;
+      }
+
       return {
         chunks: chunkBuf.subarray(0, dirty),
         tiles: tileBuf.subarray(0, dirty * BLOCK),
@@ -229,7 +250,9 @@ export function createFeed(game: Game): FeedSource {
         agentKinds: kindBuf.subarray(0, n),
         agentIds: idBuf.subarray(0, n),
         agentCount: n,
-        events: JSON.stringify(game.drainEvents()),
+        powerChanged,
+        powered: poweredBuf.subarray(0, powered),
+        events: JSON.stringify(events),
       };
     },
   };

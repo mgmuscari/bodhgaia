@@ -49,6 +49,7 @@ export interface Contract {
   builtKinds: { code: number; name: string; key: string; footprint?: { w: number; h: number } }[];
   water: Record<string, number>;
   landCover: Record<string, number>;
+  powered: { dtype: 'int32'; meaning: string };
   toolReasons: readonly string[];
   eventKinds: readonly string[];
 }
@@ -65,6 +66,7 @@ export function contract(): Contract {
     }),
     water: { ...Water },
     landCover: { ...LandCover },
+    powered: { dtype: 'int32', meaning: 'feed.powered, when feed.powerChanged: tile index (y*width + x) of every powered anchor, ascending' },
     toolReasons: TOOL_REASONS,
     eventKinds: GAME_EVENT_KINDS,
   };

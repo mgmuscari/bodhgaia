@@ -18,6 +18,8 @@ interface Feed {
   agentKinds: Uint16Array;
   agentIds: Uint32Array;
   agentCount: number;
+  powerChanged: boolean;
+  powered: Int32Array;
   events: string;
 }
 interface Bridge {
@@ -96,5 +98,7 @@ describe('the headless bundle in a bare context', () => {
     expect(f.tiles).toBeInstanceOf(TA[1] as never);
     expect(f.agents).toBeInstanceOf(TA[2] as never);
     expect(f.agentIds).toBeInstanceOf(TA[3] as never);
+    expect(f.powerChanged).toBe(true); // the birth solve
+    expect(f.powered).toBeInstanceOf(TA[0] as never);
   });
 });
