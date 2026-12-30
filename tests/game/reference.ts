@@ -22,18 +22,18 @@ import { displaceFromHomes } from '../../src/live/fields/occupancy';
 import { neighborhoodVoice } from '../../src/civic/voice';
 import { captureGame, saveDigest, type SaveV1 } from '../../src/save/snapshot';
 import { applyTool, toolDef, FUNDS_PER_COST, type ApplyResult, type ToolId } from '../../src/tools/tools';
-import { scaleCost, scaleFunds } from '../../src/engine/mode';
+import { historyPct, scaleCost, scaleFunds, type CityMode } from '../../src/engine/mode';
 import { isRepairTool } from '../../src/ui/repairTools';
 import type { LiveEvent } from '../../src/live/types';
 
 /** Wall seconds → in-game seconds with no opening offset (gameSec at offset 0). */
 const sec = (ms: number): number => ms / 1000;
 
-export function referenceGame(seed: string, size: number, save: SaveV1 | null = null) {
+export function referenceGame(seed: string, size: number, save: SaveV1 | null = null, newMode?: CityMode) {
   let nowMs = 0;
   /** How often each moved-for-ownership rule ran (test-side probes; production carries none). */
   const ran = { power: 0, built: 0, granted: 0, displaced: 0, jobsLift: [] as number[] };
-  const city = createCity({ seed, size: { width: size, height: size }, save });
+  const city = createCity({ seed, size: { width: size, height: size }, save, mode: newMode });
   const { world, tech, civic, mode, sim: deps } = city;
   const time = { secAt: sec, now: () => nowMs }; // what main's default gameSec read, at offset 0
   const live = createLive({
@@ -43,6 +43,7 @@ export function referenceGame(seed: string, size: number, save: SaveV1 | null = 
     caps: {},
     saved: save?.live ?? null,
     legacyDisplaced: save?.econ.state.displaced ?? 0,
+    historyPct: historyPct(mode), // main.ts:137 — the difficulty's history
     practices: () => tech.effects(),
     hour: () => gameClock(sec(nowMs)).hour,
     now: () => nowMs,

@@ -42,7 +42,7 @@
     }
   },
   "scenarios": {
-    "_doc": "End state of each ownership scenario in tests/game/scenarios.test.ts (bodhi, 64x64), recorded from the PRE-MOVE tree (e2a8f5b2, before createGame) on the reference wiring. Both the reference and createGame must land here \u2014 a live reference run alone can't catch a rule changed inside a moved src/app module. NEVER re-pin.",
+    "_doc": "End state of each ownership scenario in tests/game/scenarios.test.ts (bodhi, 64x64), recorded from the PRE-MOVE tree (e2a8f5b2, before createGame) on the reference wiring. Both the reference and createGame must land here \u2014 a live reference run alone can't catch a rule changed inside a moved src/app module. NEVER re-pin. repair/gentle/hard added later the same way (e2a8f5b2 worktree, reference given the city mode and main.ts:137's historyPct(mode)).",
     "mourn": {
       "world": "29cfa8d4",
       "save": "95cc3075"
@@ -66,6 +66,18 @@
     "displace": {
       "world": "29cfa8d4",
       "save": "39370e27"
+    },
+    "repair": {
+      "world": "954229a7",
+      "save": "b7b9d1a2"
+    },
+    "gentle": {
+      "world": "b90beec4",
+      "save": "6652a87e"
+    },
+    "hard": {
+      "world": "7c79dd80",
+      "save": "1e45b017"
     }
   }
 }

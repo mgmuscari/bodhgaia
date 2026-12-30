@@ -6,6 +6,7 @@ import { ZoneType, zoneTypeOf } from '../../src/engine/zone';
 import { saveDigest, type SaveV1 } from '../../src/save/snapshot';
 import type { ToolId } from '../../src/tools/tools';
 import type { LiveEvent } from '../../src/live/types';
+import type { CityMode } from '../../src/engine/mode';
 import fixture from './fixtures/hash120.json';
 
 // Targeted scenarios for the rules that moved into src/game for OWNERSHIP (they mutate sim, econ, civic or live
@@ -36,13 +37,13 @@ interface Driver {
   capture(): SaveV1;
 }
 
-function ref(save: SaveV1 | null = null): Driver {
-  const g = referenceGame(SEED, SIZE, save);
+function ref(save: SaveV1 | null = null, mode?: CityMode): Driver {
+  const g = referenceGame(SEED, SIZE, save, mode);
   return { ...g, powerSolves: () => g.ran.power };
 }
 
-function game(save: SaveV1 | null = null): Driver {
-  const g = createGame({ seed: SEED, size: { width: SIZE, height: SIZE }, save, caps: {} });
+function game(save: SaveV1 | null = null, mode?: CityMode): Driver {
+  const g = createGame({ seed: SEED, size: { width: SIZE, height: SIZE }, save, mode, caps: {} });
   let solves = 0;
   const drain = (): void => {
     for (const e of g.drainEvents()) if (e.kind === 'power') solves++;
@@ -69,10 +70,10 @@ const DRIVERS = { reference: ref, game } as const;
 type Pinned = Exclude<keyof typeof fixture.scenarios, '_doc'>;
 
 /** Run `scenario` on both; each must land on the end state pinned from the pre-move tree. */
-function parity(name: Pinned, scenario: (d: Driver) => void, save: SaveV1 | null = null): void {
+function parity(name: Pinned, scenario: (d: Driver) => void, save: SaveV1 | null = null, mode?: CityMode): void {
   const want = fixture.scenarios[name];
   for (const mk of [ref, game]) {
-    const d = mk(save);
+    const d = mk(save, mode);
     scenario(d);
     expect({ world: hashWorld(d.world), save: saveDigest(d.capture()) }, mk === ref ? 'reference' : 'game').toEqual(want);
   }
@@ -162,6 +163,34 @@ const plant = (d: Driver) => {
   expect([...d.live.state.pollution.values()].some((v) => v > 0)).toBe(true);
 };
 
+// The difficulty: the history the live layer inherits (historyPct) and every tool's price (pricedTool).
+const GENTLE: CityMode = { difficulty: 'gentle', sandbox: false };
+const HARD: CityMode = { difficulty: 'hard', sandbox: false };
+const settle = (d: Driver) => d.stepSim(120);
+const hardBuild = (d: Driver) => {
+  const funds = d.economy.wallet.funds;
+  expect(placeFirst(d, BuiltKind.RoadStreet)).toHaveLength(1); // a priced tool, charged at the hard price
+  expect(d.economy.wallet.funds).toBeLessThan(funds);
+  d.runHour();
+  d.runHour();
+  d.stepSim(120);
+};
+
+// A repair (a rezone to park) credits its neighbourhood's ring, stamped with the tick it was made on.
+const repair = (d: Driver) => {
+  d.stepSim(33); // ticks 0..32: the stamp is 32, not 0
+  rich(d);
+  const part = d.partition().tileToNeighborhood;
+  let hood = 0;
+  for (let y = 2; y < SIZE - 2 && !hood; y++)
+    for (let x = 2; x < SIZE - 2 && !hood; x++) if ((part[d.world.map.idx(x, y)] ?? 0) > 0 && d.applyTool(`convert-${BuiltKind.Park}`, x, y).ok) hood = part[d.world.map.idx(x, y)]!;
+  expect(hood).toBeGreaterThan(0);
+  expect(d.civic.exportCells()[hood - 1]!.ring).toContain(32);
+  d.frame(1000 / 30);
+};
+// (built → recomputePlantEmitters is unreachable today: no site kind is a power plant — plants are bought outright, so
+// the tool path's re-derive is the one that matters, pinned by the plant scenario.)
+
 const rentSave = (): SaveV1 => {
   const s = ref().capture();
   s.econ.state.rent = 0.95;
@@ -175,6 +204,7 @@ describe('ownership scenarios: each rule runs on both, and both land in the same
     it(`${name}: a finished site becomes its building and re-solves the grid`, () => built(mk()));
     it(`${name}: schools teach on the civic cadence`, () => schools(mk()));
     it(`${name}: a placed coal plant re-solves the grid and smogs the air`, () => plant(mk()));
+    it(`${name}: a repair credits its neighbourhood, stamped with the tick`, () => repair(mk()));
     it(`${name}: rent displaces households into the unhoused`, () => displace(mk(rentSave())));
   }
 
@@ -189,6 +219,9 @@ describe('ownership scenarios: each rule runs on both, and both land in the same
   it('grant: both land on the pinned end state', () => parity('grant', grant));
   it('built: both land on the pinned end state', () => parity('built', built));
   it('plant: both land on the pinned end state (the smog sources re-derived on placement)', () => parity('plant', plant));
+  it('repair: both land on the pinned end state', () => parity('repair', repair));
+  it('gentle: a gentle city settles to the pinned state (its lighter history)', () => parity('gentle', settle, null, GENTLE));
+  it('hard: a hard city builds at hard prices and settles to the pinned state', () => parity('hard', hardBuild, null, HARD));
   it('displace: both land on the pinned end state', () => parity('displace', displace, rentSave()));
   it('schools: both land on the pinned end state (the lift feeds econ state)', () => parity('schools', schools));
   it('schools: the same jobs indicator on both (readable secondary)', () => {
