@@ -196,6 +196,17 @@ describe('createGame: the host-facing surface', () => {
     expect(log).toEqual(['power', 'econ', 'sim']); // life off: no live step
   });
 
+  it('ticksRun counts every tick this game ran — monotonic, even across a resumed tick number', () => {
+    const a = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
+    a.stepSim(5);
+    expect(a.ticksRun).toBe(5);
+    const b = mk({ seed: 'bodhi', size: { width: 64, height: 64 }, save: a.capture(), caps: {}, startMs: 0 });
+    expect(b.ticksRun).toBe(0);
+    b.stepSim(1);
+    expect(b.tick).toBe(4); // the saved tick fires again (backlog: a resume re-fires the saved tick)
+    expect(b.ticksRun).toBe(1);
+  });
+
   it('an unknown tool is refused without touching the world', () => {
     const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {}, startMs: 0 });
     const before = hashWorld(g.city.world);

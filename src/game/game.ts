@@ -96,6 +96,8 @@ export interface Game {
   readonly clock: GameClock;
   /** The latest sim tick fired (0 until the first). */
   readonly tick: number;
+  /** How many sim ticks have run in this game (monotonic from 0 — unlike `tick`, which repeats a resumed tick). */
+  readonly ticksRun: number;
   /** Advance every clock to wall time `nowMs`: the power hour, the economy hour, the sim ticks, then — iff the life
    *  layer is on and `live` (the host is showing it) — the live step and its events' costs. */
   advance(nowMs: number, live?: boolean): void;
@@ -233,6 +235,7 @@ export function createGame(deps: GameDeps): Game {
   }
 
   // The fixed tick (a resumed game keeps its clock — repair rings are stamped in ticks).
+  let ticksRun = 0;
   const sim = createSimTick({
     sim: simDeps,
     startTick: save?.tick ?? 0,
@@ -241,6 +244,7 @@ export function createGame(deps: GameDeps): Game {
     health,
     overlays: {
       onSimTick: (r) => {
+        ticksRun++;
         if (r.ecoTicked || r.civicTicked) emit({ kind: 'simTick', eco: r.ecoTicked, civic: r.civicTicked });
       },
     },
@@ -268,6 +272,9 @@ export function createGame(deps: GameDeps): Game {
     clock,
     get tick() {
       return sim.tick();
+    },
+    get ticksRun() {
+      return ticksRun;
     },
     advance(at, showLive = true) {
       nowMs = at;

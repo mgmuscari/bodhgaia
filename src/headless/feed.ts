@@ -4,7 +4,9 @@
 // Tiles: dirty detection by DIFF, not hooks — each 16×16 chunk's layer slices (the design's six, plus `crossing`:
 // a street laid over a track or a highway writes only that layer, and the web draws it) are packed and FNV-hashed, and a
 // chunk whose hash moved is emitted. That catches every writer (the fabric's single writers, revival and decay, a
-// site rising) without touching the engine or the world hash. The first feed emits every chunk.
+// site rising) without touching the engine or the world hash. The first feed emits every chunk. The map is re-hashed
+// at most once per sim tick (10 Hz), or after a tool / an economy hour (their 'dirty' / 'hour' events) — so a write
+// from ANY source appears within one tick (≤ 100 ms of play), at a third of the cost of hashing every 30 Hz feed.
 //
 // Agents: every mover the web draws, posed exactly as the web poses it (src/ui/framePoses.ts and the renderer's own
 // movingPose / trainPoses / pedPose calls), over the whole map. Ids are stable per mover object for the life of the
@@ -134,6 +136,7 @@ export function createFeed(game: Game): FeedSource {
   let kindBuf = new Uint16Array(1024);
   let idBuf = new Uint32Array(1024);
   let poweredBuf = new Int32Array(256);
+  let hashedAtTick = -1; // the sim tick the map was last re-hashed at (-1: never)
 
   const ids = new WeakMap<object, number>();
   let nextId = 1;
@@ -161,9 +164,12 @@ export function createFeed(game: Game): FeedSource {
     chunkCols,
     chunkRows,
     snapshotChanges() {
-      // tiles: the chunks whose packed slices changed
+      const events = game.drainEvents();
+      // tiles: the chunks whose packed slices changed — re-hashed once per sim tick, or after a tool or an hour
       let dirty = 0;
-      for (let c = 0; c < nChunks; c++) {
+      const rehash = hashedAtTick < 0 || game.ticksRun !== hashedAtTick || events.some((e) => e.kind === 'dirty' || e.kind === 'hour');
+      if (rehash) hashedAtTick = game.ticksRun;
+      for (let c = 0; rehash && c < nChunks; c++) {
         packChunk(map, c % chunkCols, Math.floor(c / chunkCols), scratch);
         const h = fnv(scratch);
         if (seen[c] && hashes[c] === h) continue;
@@ -229,7 +235,6 @@ export function createFeed(game: Game): FeedSource {
       if (st.wanderer) put('wanderer', idOf(st.wanderer), wandererPose(st.wanderer, alpha));
 
       // the grid: only after a re-solve (the web re-publishes it on the same event)
-      const events = game.drainEvents();
       let powered = 0;
       const powerChanged = events.some((e) => e.kind === 'power');
       if (powerChanged) {

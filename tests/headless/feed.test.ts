@@ -95,6 +95,37 @@ describe('the feed: tiles by diff', () => {
   });
 });
 
+describe('the feed: re-hashed at most once per sim tick (lead: the 10 Hz lever)', () => {
+  it('a feed with no sim tick, tool or economy hour since the last one reuses the last diff (no re-hash)', () => {
+    const g = newGame();
+    const feed = createFeed(g);
+    feed.snapshotChanges();
+    const map = g.city.world.map;
+    const i = map.idx(5, 5);
+    map.landCover[i] = (map.landCover[i]! + 1) % 4; // a direct write — no tick, no tool, no hour
+    expect(feed.snapshotChanges().chunks.length).toBe(0); // not re-hashed yet
+  });
+
+  it('a write from ANY source appears by the next tick\'s feed (≤ 100 ms of play)', () => {
+    const g = newGame();
+    const feed = createFeed(g);
+    g.advance(1000 / 30);
+    feed.snapshotChanges();
+    const map = g.city.world.map;
+    const i = map.idx(37, 21);
+    map.landCover[i] = (map.landCover[i]! + 1) % 4; // a direct write, as a future writer outside the tool path would
+    const ran = g.ticksRun;
+    let t = 1000 / 30;
+    let seen = false;
+    for (let k = 0; k < 4 && !seen; k++) {
+      g.advance((t += 1000 / 30));
+      seen = [...feed.snapshotChanges().chunks].includes(Math.floor(21 / CHUNK) * (SIZE / CHUNK) + Math.floor(37 / CHUNK));
+    }
+    expect(seen).toBe(true);
+    expect(g.ticksRun - ran).toBeLessThanOrEqual(1); // within one sim tick
+  });
+});
+
 describe('the feed: agents', () => {
   it('agentCount is every mover the web draws: cars, cruisers, street peds, service vehicles, pupils, train cells, drones, birds', () => {
     const g = newGame();
