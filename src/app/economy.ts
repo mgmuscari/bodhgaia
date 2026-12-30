@@ -75,6 +75,8 @@ export interface EconomyDeps {
   ui: EconomyUi;
   /** Seconds the in-game clock reads (default gameSec — wall time plus the opening's offset). */
   nowSec?: () => number;
+  /** In-game seconds at a given wall time (default gameSec) — the game passes its own clock. */
+  secAt?: (wallMs: number) => number;
   /** How organised the neighbourhood at a tile is, 0..1 (civic voice ÷ 255) — tenant organising. Default 0. */
   voiceAt?(tile: number): number;
   /** Take the hour's rent-displaced people out of real homes (live displaceFromHomes), sparing each home by its
@@ -125,6 +127,7 @@ export interface EconomyController {
 export function createEconomyController(deps: EconomyDeps): EconomyController {
   const { map, parcels, tech, civic, sim, live, ui } = deps;
   const nowSec = deps.nowSec ?? ((): number => gameSec());
+  const secAt = deps.secAt ?? ((wallMs: number): number => gameSec(wallMs));
 
   const wellbeing01 = (): number =>
     Math.min(1, wellbeing({ parcels, ecoMeans: sim.ecoMeans, civicMeans: sim.civicMeans }) / 200);
@@ -261,7 +264,7 @@ export function createEconomyController(deps: EconomyDeps): EconomyController {
       }),
     runHour,
     advance: (nowMs) => {
-      const hourNow = gameClock(gameSec(nowMs)).slot;
+      const hourNow = gameClock(secAt(nowMs)).slot;
       for (let k = 0; k < MAX_CATCH_UP && econSlot < hourNow; k++) {
         econSlot++;
         runHour();

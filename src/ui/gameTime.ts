@@ -1,29 +1,27 @@
-// Game time: the one clock the sun, the night, the power grid, the economy and the live layer read. It is wall
-// time (performance.now) plus an offset, so the opening can begin the city at night (bodhgaia-opening.md) and
-// the day runs on from there. Pure but for the module's offset; no DOM.
+// Game time as the ui reads it: the sun, the night, the renderer and the opening read the clock the host BOUND —
+// the running game's own (src/game/clock.ts) — never a second offset. Unbound (tests), a fresh clock at plain wall
+// time. Pure but for the binding; no DOM.
 
-import { DAYSPEED } from './lighting';
+import { createGameClock, type GameClock } from '../game/clock';
 
-/** Wall seconds in one in-game hour. */
-const HOUR_SEC = (2 * Math.PI) / (DAYSPEED * 24);
-let offsetSec = 0;
+let bound: GameClock = createGameClock();
 
-/** In-game seconds at wall time `wallMs` (default now). */
+/** The host binds the running game's clock (main.ts, once the game exists). */
+export function bindGameClock(clock: GameClock): void {
+  bound = clock;
+}
+
+/** In-game seconds at wall time `wallMs` (default now) on the bound clock. */
 export function gameSec(wallMs: number = performance.now()): number {
-  return wallMs / 1000 + offsetSec;
+  return bound.sec(wallMs);
 }
 
-/** Move the clock FORWARD to the next start of in-game `hour` (0..23) at wall time `wallMs`; time runs on from
- *  there. Never backwards: the economy and the power grid count in-game hours and would stall waiting for a
- *  clock that had gone back. */
+/** Move the bound clock FORWARD to the next start of in-game `hour` (0..23) at wall time `wallMs`. */
 export function setGameHour(hour: number, wallMs: number = performance.now()): void {
-  const hoursSinceStart = gameSec(wallMs) / HOUR_SEC; // gameClock reads 06:00 at game second 0
-  const hourOfDay = (((6 + hoursSinceStart) % 24) + 24) % 24;
-  const ahead = (((hour - hourOfDay) % 24) + 24) % 24; // hours forward to the start of `hour`
-  offsetSec += ahead * HOUR_SEC + 1e-6;
+  bound.setHour(hour, wallMs);
 }
 
-/** Back to plain wall time (tests). */
+/** Back to a fresh, unbound clock at plain wall time (tests). */
 export function resetGameTime(): void {
-  offsetSec = 0;
+  bound = createGameClock();
 }

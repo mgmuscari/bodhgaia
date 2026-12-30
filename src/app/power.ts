@@ -17,6 +17,8 @@ export interface PowerDeps {
   publish: (poweredAnchors: Set<number>) => void;
   /** Seconds the in-game clock reads (default gameSec — wall time plus the opening's offset). */
   nowSec?: () => number;
+  /** In-game seconds at a given wall time (default gameSec) — the game passes its own clock. */
+  secAt?: (wallMs: number) => number;
   /** The tech practices' power effects, read at every solve (default: none). */
   practices?: () => PowerPractices;
   /** A resumed city's energy-node battery charge (anchor → power-hours). */
@@ -37,6 +39,7 @@ const signature = (g: PowerGrid): string => `${g.capacity}/${g.demand}/${g.power
 export function createPowerController(deps: PowerDeps): PowerController {
   const { map, parcels, publish } = deps;
   const nowSec = deps.nowSec ?? ((): number => gameSec());
+  const secAt = deps.secAt ?? ((wallMs: number): number => gameSec(wallMs));
   const practices = deps.practices ?? ((): PowerPractices => NEUTRAL_POWER_PRACTICES);
   const clock0 = gameClock(nowSec());
   // The batteries' charge at the START of the hour being solved: every solve within an hour works from it, and
@@ -67,6 +70,6 @@ export function createPowerController(deps: PowerDeps): PowerController {
   return {
     grid: () => grid,
     recompute,
-    maybeResolveHour: (nowMs) => gameClock(gameSec(nowMs)).slot !== slot && recompute(),
+    maybeResolveHour: (nowMs) => gameClock(secAt(nowMs)).slot !== slot && recompute(),
   };
 }
