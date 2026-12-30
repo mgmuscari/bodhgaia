@@ -504,12 +504,17 @@ describe('architecture guard: the save format is headless', () => {
 const gameDir = path.join(root, 'src/game');
 const FORBIDDEN_TIMER = /\b(performance|setTimeout|setInterval|requestAnimationFrame|queueMicrotask)\b/;
 const gameFiles = (): string[] => tsFiles(gameDir);
+// src/headless is the bundle's entry and the change feed: the same rules — it runs in a bare JSContext.
+const headlessDir = path.join(root, 'src/headless');
 
-describe('architecture guard: src/game scanned fail-closed', () => {
+describe('architecture guard: src/game and src/headless scanned fail-closed', () => {
   it('scans src/game and finds the game (game.ts)', () => {
     expect(gameFiles()).toContain(path.join(gameDir, 'game.ts'));
   });
-  for (const file of gameFiles()) {
+  it('scans src/headless and finds the bundle entry (index.ts)', () => {
+    expect(tsFiles(headlessDir)).toContain(path.join(headlessDir, 'index.ts'));
+  });
+  for (const file of [...gameFiles(), ...tsFiles(headlessDir)]) {
     const rel = path.relative(root, file);
     it(`${rel} is DOM-free, timer-free and transcendental-Math-free`, () => {
       const code = stripComments(fs.readFileSync(file, 'utf8'));
@@ -567,7 +572,6 @@ function chainTo(start: string, target: string): string[] | null {
   return null;
 }
 
-const headlessDir = path.join(root, 'src/headless');
 const clockRoots = (): string[] => [
   ...gameFiles(),
   ...(fs.existsSync(headlessDir) ? tsFiles(headlessDir) : []),
