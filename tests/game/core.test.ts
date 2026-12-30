@@ -76,6 +76,14 @@ describe('createGame: the host-facing surface', () => {
     expect(b.name).toBe(a.name);
   });
 
+  it('a resumed game reports its saved tick before any tick fires (capture and repair stamps read it)', () => {
+    const a = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
+    a.stepSim(77);
+    const b = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: a.capture(), caps: {} });
+    expect(b.tick).toBe(76);
+    expect(b.capture().tick).toBe(76);
+  });
+
   it('an unknown tool is refused without touching the world', () => {
     const g = createGame({ seed: 'bodhi', size: { width: 64, height: 64 }, save: null, caps: {} });
     const before = hashWorld(g.city.world);

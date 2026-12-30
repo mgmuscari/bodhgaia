@@ -213,7 +213,6 @@ export function createGame(deps: GameDeps): Game {
   }
 
   // The fixed tick (a resumed game keeps its clock — repair rings are stamped in ticks).
-  let ticked = false; // createSimTick reads 0 until its first tick: until then the resumed tick is the game's tick
   const sim = createSimTick({
     sim: simDeps,
     startTick: save?.tick ?? 0,
@@ -222,7 +221,6 @@ export function createGame(deps: GameDeps): Game {
     health,
     overlays: {
       onSimTick: (r) => {
-        ticked = true;
         if (r.ecoTicked || r.civicTicked) emit({ kind: 'simTick', eco: r.ecoTicked, civic: r.civicTicked });
       },
     },
@@ -231,7 +229,6 @@ export function createGame(deps: GameDeps): Game {
     markDirty: dirty,
   });
   let lastSimMs = startMs;
-  const tickNow = (): number => (ticked ? sim.tick() : (save?.tick ?? 0));
 
   const drainLive = (): void => {
     const events = live.state.events!.splice(0);
@@ -250,7 +247,7 @@ export function createGame(deps: GameDeps): Game {
     health,
     clock,
     get tick() {
-      return tickNow();
+      return sim.tick();
     },
     advance(at, showLive = true) {
       nowMs = at;
@@ -277,7 +274,7 @@ export function createGame(deps: GameDeps): Game {
       live.recomputePlantEmitters(); // a placed/bulldozed dirty plant changes the smog sources
       dirty();
       // a repair credits the anchor tile's neighbourhood, from the LIVE partition (id 0 = none: a safe no-op)
-      if (isRepairTool(def)) simDeps.civic.recordRepair(simDeps.partition.tileToNeighborhood[world.map.idx(tx, ty)] ?? 0, tickNow());
+      if (isRepairTool(def)) simDeps.civic.recordRepair(simDeps.partition.tileToNeighborhood[world.map.idx(tx, ty)] ?? 0, sim.tick());
       return r;
     },
     capture(opts = {}) {
@@ -291,7 +288,7 @@ export function createGame(deps: GameDeps): Game {
         econ: economy.run(),
         live: live.state,
         power: { storage: power.grid().storage },
-        tick: tickNow(),
+        tick: sim.tick(),
         camera: opts.camera ?? save?.camera ?? { x: 0, y: 0, zoom: 1 },
         mode,
       });

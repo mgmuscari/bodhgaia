@@ -37,7 +37,7 @@ export interface SimTickCtx {
 export interface SimTicker {
   /** Feed wall-clock ms to the fixed-tick loop (its clamp owns catch-up). */
   advance(dtMs: number): void;
-  /** The latest sim tick (0 until the first tick fires) — saves and repair forwarding read it. */
+  /** The latest sim tick (a resumed game's saved tick until its first fires) — saves and repair forwarding read it. */
   tick(): number;
   /** True once after any tick ran (the frame's sim-gated dock sync), then false until the next. */
   takeChanged(): boolean;
@@ -45,7 +45,9 @@ export interface SimTicker {
 
 export function createSimTick(ctx: SimTickCtx): SimTicker {
   const { sim, power, live } = ctx;
-  let currentTick = 0;
+  // a resumed game reports its own tick from the start: the FixedTickLoop fires startTick first, so the clock reads the
+  // same before and after that tick (a save straight after a resume used to write tick 0, resetting repair stamps)
+  let currentTick = ctx.startTick;
   let changed = false;
   // Each tick sets `changed` so the next frame re-derives the dock/panel signatures ONCE (~10Hz), not per rAF
   // frame (Y5). Overlays re-push on their source's tick; the pulse refreshes on the civic cadence only.

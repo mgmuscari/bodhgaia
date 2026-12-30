@@ -56,9 +56,9 @@ describe('createSimTick', () => {
     expect(h.log).toEqual(['overlay', 'overlay', 'overlay']);
   });
 
-  it('a resumed game keeps its clock (but reports 0 until its first tick, as before)', () => {
+  it('a resumed game keeps its clock — and reports it before its first tick (a save straight after a resume kept tick 0)', () => {
     const h = simSetup(500);
-    expect(h.ticker.tick()).toBe(0);
+    expect(h.ticker.tick()).toBe(500);
     h.ticker.advance(SIM_TICK_MS);
     expect(h.ticker.tick()).toBe(500);
   });
