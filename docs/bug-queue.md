@@ -34,6 +34,11 @@ of each group. Branch `playtest/overnight-batch` (sequential, one branch).
     (`satellite-ramps-endramp`) jammed the 48² fixture (the end ramp became the only U-turn) — parked, not merged.
   - Open: 30–100% of homes have NO work (Industrial/Offices) within CITIZEN_TRIP_RADIUS (40) — e.g. seed
     `bodhitropolis` has none at all. Measure and decide (Commercial as work? a wider radius for drivers?).
+- **A resume re-fires the saved tick (found 2026-12-29, headless-sim-bundle review).** The save stores `sim.tick()`, the
+  last tick FIRED, and `FixedTickLoop` fires `startTick` first — so tick T runs twice after a resume, and when
+  T % 50 === 0 the civic cadence and revival run twice. 1.4.0 behaviour; fixing it moves a rule (and the world hash
+  of any resumed run). Fix: save the NEXT tick to fire (`tickCount`), with a SAVE_VERSION migration note (an older
+  save's `tick` + 1).
   - Seen once: the WebGL context was lost with two GPU-heavy game tabs open at once; not reproduced with one tab.
 - **Unhoused as people (Maddy 2026-10-21)** — branch `unhoused-people`: ✅ fuller days, ✅ evictions you can see,
   ✅ meals against the cold and evictions against belonging (unhoused-residents.md). Living in cars: not chosen.
